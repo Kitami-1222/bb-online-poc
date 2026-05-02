@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, initial-scale=1.0">
+<title>BOMB BUSTERS ONLINE — Game Screen Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Major+Mono+Display&family=JetBrains+Mono:wght@400;500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-0: #0a0d0a;
+    --bg-1: #12161a;
+    --bg-2: #1a1f24;
+    --bg-3: #232930;
+    --line: #2a3038;
+    --line-bright: #3d4651;
+    --amber: #d4a338;
+    --amber-bright: #f0bc4c;
+    --amber-dim: #8c6e26;
+    --warn: #ff3838;
+    --warn-glow: rgba(255, 56, 56, 0.4);
+    --safe: #4ade80;
+    --safe-glow: rgba(74, 222, 128, 0.4);
+    --yellow: #f5d442;
+    --blue: #4a9eff;
+    --blue-dim: #2a5a8c;
+    --text: #e8e6df;
+    --text-dim: #b0b0a8;
+    --muted: #7d8088;
+    --shadow: 0 4px 24px rgba(0,0,0,0.6);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg-0);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  body {
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(212, 163, 56, 0.04) 0%, transparent 40%),
+      radial-gradient(circle at 80% 100%, rgba(255, 56, 56, 0.04) 0%, transparent 40%),
+      linear-gradient(rgba(212,163,56,0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(212,163,56,0.02) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+  }
+
+  /* ─── ノイズオーバーレイ ─── */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence baseFrequency='0.9' /></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.05'/></svg>");
+    z-index: 1;
+    mix-blend-mode: overlay;
+  }
+
+  .app {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: 48px 1fr;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* ═══════════ ヘッダー ═══════════ */
+  header.topbar {
+    border-bottom: 1px solid var(--line);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
+    z-index: 10;
+  }
+  .brand {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 16px;
+    letter-spacing: 0.18em;
+    color: var(--amber);
+  }
+  .brand .sub {
+    font-family: 'Special Elite', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.3em;
+    margin-left: 16px;
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .topbar-room {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+  }
+  .topbar-room .label {
+    color: var(--muted);
+    margin-right: 6px;
+  }
+  .led-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .led {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--safe);
+    box-shadow: 0 0 6px currentColor;
+  }
+
+  /* ═══════════ メインエリア ═══════════ */
+  .game {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    overflow: hidden;
+  }
+  .board {
+    overflow: hidden;
+    padding: 20px 24px;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    gap: 16px;
+    position: relative;
+  }
+
+  /* ─── 装備カードエリア (上部) ─── */
+  .equipment-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+  }
+  .equipment-bar .label {
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    margin-right: 6px;
+    border-right: 1px solid var(--line);
+    padding-right: 12px;
+  }
+  .equipment-card {
+    width: 100px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    padding: 6px 8px;
+    font-size: 10px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .equipment-card:hover {
+    border-color: var(--amber-dim);
+  }
+  .equipment-card.unlocked {
+    border-color: var(--safe);
+    background: rgba(74, 222, 128, 0.05);
+  }
+  .equipment-card.unlocked::after {
+    content: "✓";
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    color: var(--safe);
+    font-size: 11px;
+  }
+  .equipment-card.used {
+    opacity: 0.35;
+    background: var(--bg-2);
+  }
+  .equipment-card .num {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 14px;
+    color: var(--amber);
+  }
+  .equipment-card .name {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .equipment-card .desc {
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  /* ─── 中央コンソール ─── */
+  .console-row {
+    display: grid;
+    grid-template-columns: 280px 1fr 280px;
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  /* ダイヤル */
+  .dial-panel {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+  }
+  .dial-panel::before {
+    content: "";
+    position: absolute;
+    top: -1px; left: -1px;
+    width: 16px; height: 16px;
+    border-top: 2px solid var(--amber);
+    border-left: 2px solid var(--amber);
+  }
+  .dial-panel .panel-label {
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+  }
+  .dial-svg {
+    width: 160px;
+    height: 100px;
+  }
+
+  /* ミッション情報 */
+  .mission-panel {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    position: relative;
+  }
+  .mission-panel .num {
+    font-family: 'Major Mono Display', monospace;
+    color: var(--amber);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+  }
+  .mission-panel .title {
+    font-family: 'Special Elite', monospace;
+    font-size: 22px;
+    color: var(--text);
+  }
+  .mission-panel .turn {
+    margin-top: 4px;
+    padding: 8px 16px;
+    background: var(--bg-2);
+    border: 1px dashed var(--amber);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .mission-panel .turn.my-turn {
+    border-color: var(--safe);
+    background: rgba(74, 222, 128, 0.08);
+    box-shadow: 0 0 12px var(--safe-glow);
+  }
+  .mission-panel .turn .name {
+    color: var(--safe);
+    font-weight: 700;
+    margin: 0 4px;
+  }
+
+  /* 確定トークン */
+  .validation-panel {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .validation-panel .panel-label {
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    text-align: center;
+  }
+  .validation-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+  }
+  .v-cell {
+    aspect-ratio: 1;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    position: relative;
+  }
+  .v-cell.certified {
+    background: rgba(74, 222, 128, 0.1);
+    border-color: var(--safe);
+    color: var(--safe);
+  }
+  .v-cell.certified::after {
+    content: "✓";
+    position: absolute;
+    top: -1px;
+    right: 1px;
+    font-size: 8px;
+    color: var(--safe);
+  }
+  .marker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .marker-row .markers {
+    display: flex;
+    gap: 4px;
+  }
+  .marker {
+    padding: 1px 5px;
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .marker.red {
+    background: rgba(255, 56, 56, 0.15);
+    color: var(--warn);
+    border: 1px solid var(--warn);
+  }
+  .marker.yellow {
+    background: rgba(245, 212, 66, 0.12);
+    color: var(--yellow);
+    border: 1px solid var(--yellow);
+  }
+
+  /* ─── プレイエリア (他人の手札) ─── */
+  .opponents {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+  .stand {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 16px;
+    align-items: center;
+    transition: all 0.2s;
+  }
+  .stand.is-current-turn {
+    border-color: var(--amber);
+    box-shadow: 0 0 16px rgba(212, 163, 56, 0.18);
+  }
+  .stand.is-me {
+    background: rgba(212, 163, 56, 0.04);
+    border-color: var(--amber-dim);
+  }
+  .stand-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stand-name {
+    font-family: 'Special Elite', monospace;
+    font-size: 16px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stand-name .avatar {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: var(--amber);
+  }
+  .stand-meta {
+    display: flex;
+    gap: 6px;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    flex-wrap: wrap;
+  }
+  .stand-meta .tag {
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+  }
+  .stand-meta .tag.captain { color: var(--yellow); border-color: var(--amber-dim); }
+  .stand-meta .tag.you { color: var(--safe); border-color: var(--safe); }
+  .stand-meta .tag.character { color: var(--amber); }
+  .stand-meta .tag.turn-now {
+    color: var(--amber);
+    border-color: var(--amber);
+    animation: pulse-tag 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse-tag {
+    50% { background: rgba(212, 163, 56, 0.15); }
+  }
+
+  /* タイル列 */
+  .tiles-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .range-end {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    flex-shrink: 0;
+    min-width: 30px;
+    gap: 2px;
+  }
+  .range-end .arrow {
+    font-size: 14px;
+    color: var(--amber-dim);
+  }
+  .range-end .num {
+    font-family: 'Major Mono Display', monospace;
+    color: var(--amber);
+    font-size: 11px;
+  }
+  .tiles {
+    display: flex;
+    gap: 3px;
+    flex: 1;
+  }
+  .tiles.reverse {
+    flex-direction: row-reverse;
+  }
+
+  /* タイル本体 */
+  .tile {
+    width: 40px;
+    height: 56px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: default;
+    position: relative;
+    transition: all 0.15s;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .tile.hidden {
+    background:
+      linear-gradient(135deg, rgba(255,255,255,0.02) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.02) 50%, rgba(255,255,255,0.02) 75%, transparent 75%);
+    background-size: 6px 6px;
+    background-color: #1d2129;
+    color: var(--muted);
+  }
+  .tile.hidden::after {
+    content: "?";
+    color: var(--text-dim);
+    font-size: 16px;
+    opacity: 0.5;
+  }
+  .tile.cut {
+    opacity: 0.35;
+    text-decoration: line-through;
+    background: var(--bg-2);
+  }
+  .tile.cut::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(45deg, transparent 48%, var(--warn) 48%, var(--warn) 52%, transparent 52%);
+    opacity: 0.3;
+  }
+  .tile.blue {
+    color: var(--blue);
+    border-color: var(--blue-dim);
+    background: rgba(74, 158, 255, 0.05);
+  }
+  .tile.red {
+    color: var(--warn);
+    border-color: #8c2a2a;
+    background: rgba(255, 56, 56, 0.1);
+  }
+  .tile.yellow {
+    color: var(--yellow);
+    border-color: var(--amber-dim);
+    background: rgba(245, 212, 66, 0.08);
+  }
+  .tile.selectable {
+    cursor: pointer;
+    border-color: var(--amber-dim);
+    box-shadow: 0 0 0 0 rgba(212, 163, 56, 0);
+  }
+  .tile.selectable:hover {
+    border-color: var(--amber);
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--amber-dim);
+  }
+  .tile.selected {
+    border-color: var(--safe) !important;
+    box-shadow: 0 0 0 2px var(--safe), 0 0 16px var(--safe-glow) !important;
+    transform: translateY(-3px);
+  }
+  .tile.targeted {
+    border-color: var(--warn) !important;
+    box-shadow: 0 0 0 2px var(--warn), 0 0 16px var(--warn-glow) !important;
+    transform: translateY(-3px);
+  }
+  .tile .pos {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 8px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .tile.cut .pos { display: none; }
+  .tile.revealed::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.04);
+    pointer-events: none;
+  }
+  .tile .info-marker {
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--bg-3);
+    border: 1px solid var(--amber);
+    color: var(--amber);
+    font-size: 9px;
+    padding: 1px 4px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  /* ─── 自分のスタンド ─── */
+  .my-area {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ─── アクションパネル (プレビュー) ─── */
+  .action-panel {
+    background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 100%);
+    border: 1.5px solid var(--amber);
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 24px;
+    align-items: center;
+    box-shadow: 0 0 24px rgba(212, 163, 56, 0.15);
+    position: relative;
+  }
+  .action-panel::before {
+    content: "STEP 3 / PREVIEW";
+    position: absolute;
+    top: -10px;
+    left: 16px;
+    background: var(--bg-0);
+    padding: 0 8px;
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--amber);
+  }
+  .action-step {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 180px;
+  }
+  .action-step .step-label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.25em;
+  }
+  .action-step .step-content {
+    font-size: 12px;
+    color: var(--text);
+    line-height: 1.4;
+  }
+  .action-step .step-content .num-badge {
+    display: inline-block;
+    background: var(--bg-3);
+    color: var(--amber);
+    padding: 1px 6px;
+    border: 1px solid var(--amber-dim);
+    font-weight: 700;
+    margin: 0 3px;
+  }
+  .action-step .step-content.hidden-from-others {
+    color: var(--text);
+  }
+  .action-step .step-content.hidden-from-others::after {
+    content: " 🔒";
+    font-size: 9px;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+  .arrow-mid {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 22px;
+    color: var(--amber);
+    opacity: 0.6;
+  }
+  .declare-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    background: var(--bg-3);
+    border: 1px solid var(--amber-dim);
+  }
+  .declare-row .label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+  }
+  .declare-row .value {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 22px;
+    color: var(--amber);
+  }
+  .panel-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .btn {
+    background: transparent;
+    border: 1px solid var(--amber);
+    color: var(--amber);
+    padding: 8px 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    min-width: 140px;
+  }
+  .btn:hover {
+    background: var(--amber);
+    color: var(--bg-0);
+  }
+  .btn.confirm {
+    background: var(--amber);
+    color: var(--bg-0);
+    font-weight: 700;
+  }
+  .btn.confirm:hover {
+    background: var(--amber-bright);
+    box-shadow: 0 0 16px rgba(212, 163, 56, 0.4);
+  }
+  .btn.cancel {
+    border-color: var(--muted);
+    color: var(--muted);
+  }
+  .btn.cancel:hover {
+    background: var(--muted);
+    color: var(--bg-0);
+  }
+  .btn.advanced {
+    border-color: var(--line-bright);
+    color: var(--text-dim);
+    font-size: 9px;
+    padding: 4px 10px;
+    min-width: auto;
+  }
+
+  /* ═══════════ サイドバー ═══════════ */
+  .sidebar {
+    background: var(--bg-1);
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sidebar-title {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    color: var(--amber);
+  }
+  .sidebar-meta {
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .log-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .log-entry {
+    padding: 6px 10px;
+    border-left: 2px solid var(--line);
+    font-size: 11px;
+    line-height: 1.5;
+    background: rgba(255, 255, 255, 0.01);
+  }
+  .log-entry .ts {
+    color: var(--muted);
+    font-size: 9px;
+    margin-right: 6px;
+    letter-spacing: 0.05em;
+  }
+  .log-entry .who {
+    color: var(--amber);
+    margin-right: 4px;
+  }
+  .log-entry.ok { border-left-color: var(--safe); }
+  .log-entry.fail { border-left-color: var(--warn); }
+  .log-entry.info { border-left-color: var(--blue); }
+  .log-entry.system { border-left-color: var(--amber); color: var(--text-dim); }
+  .log-entry.cert { border-left-color: var(--safe); background: rgba(74, 222, 128, 0.04); }
+
+  /* ヒントバー (画面下部) */
+  .hint-bar {
+    grid-column: 1 / -1;
+    padding: 8px 14px;
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.6;
+    border-top: 1px solid var(--line);
+    background: var(--bg-1);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .hint-bar .key {
+    color: var(--amber);
+    font-weight: 700;
+  }
+  .hint-bar .sep {
+    color: var(--line-bright);
+  }
+
+  /* スクロールバー */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--amber-dim); }
+
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ═══════════ ヘッダー ═══════════ -->
+  <header class="topbar">
+    <div class="brand">
+      BOMB BUSTERS
+      <span class="sub">// ONLINE — GAME SCREEN MOCKUP</span>
+    </div>
+    <div class="topbar-right">
+      <div class="topbar-room"><span class="label">ROOM</span>K7P3</div>
+      <div class="topbar-room"><span class="label">PLAYERS</span>5/5</div>
+      <div class="led-group">
+        <span class="led"></span>
+        <span>ONLINE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════ ゲームエリア ═══════════ -->
+  <div class="game">
+
+    <div class="board">
+
+      <!-- ─── 装備カードバー ─── -->
+      <div class="equipment-bar">
+        <span class="label">EQUIPMENT</span>
+        <div class="equipment-card unlocked">
+          <span class="num">2</span>
+          <span class="name">イレカエシーバー</span>
+          <span class="desc">未切断コードを交換</span>
+        </div>
+        <div class="equipment-card unlocked">
+          <span class="num">3</span>
+          <span class="name">ミッツケル探知機</span>
+          <span class="desc">3枚指定で1値宣言</span>
+        </div>
+        <div class="equipment-card">
+          <span class="num">5</span>
+          <span class="name">スーパー探知機</span>
+          <span class="desc">[5] を2本切断で解禁</span>
+        </div>
+        <div class="equipment-card used">
+          <span class="num">8</span>
+          <span class="name">なんでもレーダー</span>
+          <span class="desc">所持確認 (使用済)</span>
+        </div>
+        <div class="equipment-card">
+          <span class="num">11</span>
+          <span class="name">ヒッカケフック</span>
+          <span class="desc">[11] を2本切断で解禁</span>
+        </div>
+      </div>
+
+      <!-- ─── 中央コンソール ─── -->
+      <div class="console-row">
+
+        <!-- 起爆ダイヤル -->
+        <div class="dial-panel">
+          <div class="panel-label">DETONATOR DIAL</div>
+          <svg class="dial-svg" viewBox="0 0 200 100">
+            <!-- 半円の弧 -->
+            <path d="M 20 90 A 80 80 0 0 1 180 90" fill="none" stroke="#2a3038" stroke-width="2"/>
+            <!-- 目盛 -->
+            <g stroke-linecap="round">
+              <line x1="20" y1="90" x2="28" y2="86" stroke="#4a4a44" stroke-width="2"/>
+              <line x1="32" y1="65" x2="40" y2="68" stroke="#4a4a44" stroke-width="2"/>
+              <line x1="55" y1="42" x2="60" y2="48" stroke="#4a4a44" stroke-width="2"/>
+              <line x1="84" y1="22" x2="86" y2="30" stroke="#d4a338" stroke-width="2"/>
+              <line x1="116" y1="22" x2="114" y2="30" stroke="#d4a338" stroke-width="2"/>
+              <line x1="145" y1="42" x2="140" y2="48" stroke="#d4a338" stroke-width="2"/>
+              <line x1="168" y1="65" x2="160" y2="68" stroke="#ff3838" stroke-width="2"/>
+              <line x1="180" y1="90" x2="172" y2="86" stroke="#ff3838" stroke-width="3"/>
+            </g>
+            <!-- セクション数字 -->
+            <text x="20" y="100" text-anchor="middle" font-size="9" fill="#7d8088" font-family="JetBrains Mono">5</text>
+            <text x="60" y="38" text-anchor="middle" font-size="9" fill="#7d8088" font-family="JetBrains Mono">3</text>
+            <text x="100" y="20" text-anchor="middle" font-size="9" fill="#7d8088" font-family="JetBrains Mono">2</text>
+            <text x="140" y="38" text-anchor="middle" font-size="9" fill="#d4a338" font-family="JetBrains Mono">1</text>
+            <!-- ドクロ -->
+            <text x="180" y="100" text-anchor="middle" font-size="11" fill="#ff3838" font-family="JetBrains Mono">☠</text>
+            <!-- 針 (現在 5→3 セクション間に進行中) -->
+            <line x1="100" y1="90" x2="48" y2="55" stroke="#ff3838" stroke-width="3" stroke-linecap="round" filter="url(#glow)"/>
+            <circle cx="100" cy="90" r="5" fill="#d4a338"/>
+            <circle cx="100" cy="90" r="2" fill="#0a0d0a"/>
+            <defs>
+              <filter id="glow">
+                <feGaussianBlur stdDeviation="1.5" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+          </svg>
+          <div style="font-size:10px; color:var(--muted); letter-spacing:0.15em;">
+            POSITION <span style="color:var(--warn); font-weight:700;">2 / 5</span> 
+            <span style="color:var(--line-bright)">·</span> 
+            FAILURES <span style="color:var(--warn); font-weight:700;">2</span>
+          </div>
+        </div>
+
+        <!-- ミッション情報 -->
+        <div class="mission-panel">
+          <div class="num">MISSION 7  //  TRAINING</div>
+          <div class="title">CRITICAL CHARACTER</div>
+          <div style="font-size:10px; color:var(--muted); margin-top:-2px;">キャラクター個人装備の習得</div>
+          <div class="turn my-turn">
+            ACTION // <span class="name">YAMAMOTO</span> (YOU)
+          </div>
+        </div>
+
+        <!-- 確定トークン (Validation) -->
+        <div class="validation-panel">
+          <div class="panel-label">VALIDATION CHART</div>
+          <div class="validation-grid">
+            <div class="v-cell">1</div>
+            <div class="v-cell">2</div>
+            <div class="v-cell certified">3</div>
+            <div class="v-cell">4</div>
+            <div class="v-cell">5</div>
+            <div class="v-cell certified">6</div>
+            <div class="v-cell">7</div>
+            <div class="v-cell certified">8</div>
+            <div class="v-cell">9</div>
+            <div class="v-cell">10</div>
+            <div class="v-cell">11</div>
+            <div class="v-cell">12</div>
+          </div>
+          <div class="marker-row">
+            <span>MARKERS</span>
+            <div class="markers">
+              <span class="marker red">R 5.5</span>
+              <span class="marker red">R 9.5</span>
+              <span class="marker yellow">Y 4.1</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ─── 他人の手札 ─── -->
+      <div class="opponents">
+
+        <!-- スズキ (現在の手番ではない) -->
+        <div class="stand">
+          <div class="stand-info">
+            <div class="stand-name">
+              <div class="avatar">鈴</div>
+              SUZUKI
+            </div>
+            <div class="stand-meta">
+              <span class="tag captain">CAPTAIN</span>
+              <span class="tag character">DOUBLE DETECTOR</span>
+              <span class="tag">5/8</span>
+            </div>
+          </div>
+          <div class="tiles-wrap">
+            <div class="range-end">
+              <span class="arrow">←</span>
+              <span class="num">12</span>
+            </div>
+            <div class="tiles reverse">
+              <!-- 注: reverse なので右が position 0 (= 1番目) -->
+              <div class="tile blue cut"><span class="pos">8</span>11</div>
+              <div class="tile blue"><span class="pos">7</span>9
+                <span class="info-marker">ⓘ 9</span>
+              </div>
+              <div class="tile hidden"><span class="pos">6</span></div>
+              <div class="tile hidden"><span class="pos">5</span></div>
+              <div class="tile blue cut"><span class="pos">4</span>6</div>
+              <div class="tile hidden"><span class="pos">3</span></div>
+              <div class="tile blue revealed"><span class="pos">2</span>3
+                <span class="info-marker">ⓘ 3</span>
+              </div>
+              <div class="tile selectable"><span class="pos">1</span>?</div>
+            </div>
+            <div class="range-end">
+              <span class="num">1</span>
+              <span class="arrow">→</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- タナカ (現在の手番だが、これは別のプレイヤー視点なので turn-now 表示なし) -->
+        <div class="stand">
+          <div class="stand-info">
+            <div class="stand-name">
+              <div class="avatar">田</div>
+              TANAKA
+            </div>
+            <div class="stand-meta">
+              <span class="tag character">WALKIE-TALKIES</span>
+              <span class="tag">6/8</span>
+            </div>
+          </div>
+          <div class="tiles-wrap">
+            <div class="range-end">
+              <span class="arrow">←</span>
+              <span class="num">12</span>
+            </div>
+            <div class="tiles reverse">
+              <div class="tile hidden"><span class="pos">8</span></div>
+              <div class="tile blue cut"><span class="pos">7</span>10</div>
+              <div class="tile hidden"><span class="pos">6</span></div>
+              <div class="tile hidden"><span class="pos">5</span></div>
+              <div class="tile selectable targeted"><span class="pos">4</span>?</div>
+              <div class="tile hidden"><span class="pos">3</span></div>
+              <div class="tile yellow cut"><span class="pos">2</span>Y</div>
+              <div class="tile hidden"><span class="pos">1</span></div>
+            </div>
+            <div class="range-end">
+              <span class="num">1</span>
+              <span class="arrow">→</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- サトウ -->
+        <div class="stand">
+          <div class="stand-info">
+            <div class="stand-name">
+              <div class="avatar">佐</div>
+              SATO
+            </div>
+            <div class="stand-meta">
+              <span class="tag character">TRIPLE DETECTOR</span>
+              <span class="tag">7/8</span>
+            </div>
+          </div>
+          <div class="tiles-wrap">
+            <div class="range-end">
+              <span class="arrow">←</span>
+              <span class="num">12</span>
+            </div>
+            <div class="tiles reverse">
+              <div class="tile hidden"><span class="pos">8</span></div>
+              <div class="tile hidden"><span class="pos">7</span></div>
+              <div class="tile blue revealed"><span class="pos">6</span>7
+                <span class="info-marker">ⓘ 7</span>
+              </div>
+              <div class="tile hidden"><span class="pos">5</span></div>
+              <div class="tile hidden"><span class="pos">4</span></div>
+              <div class="tile blue cut"><span class="pos">3</span>3</div>
+              <div class="tile hidden"><span class="pos">2</span></div>
+              <div class="tile selectable"><span class="pos">1</span>?</div>
+            </div>
+            <div class="range-end">
+              <span class="num">1</span>
+              <span class="arrow">→</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ナカムラ -->
+        <div class="stand">
+          <div class="stand-info">
+            <div class="stand-name">
+              <div class="avatar">中</div>
+              NAKAMURA
+            </div>
+            <div class="stand-meta">
+              <span class="tag character">SUPER DETECTOR</span>
+              <span class="tag">6/8</span>
+            </div>
+          </div>
+          <div class="tiles-wrap">
+            <div class="range-end">
+              <span class="arrow">←</span>
+              <span class="num">12</span>
+            </div>
+            <div class="tiles reverse">
+              <div class="tile blue cut"><span class="pos">8</span>12</div>
+              <div class="tile hidden"><span class="pos">7</span></div>
+              <div class="tile hidden"><span class="pos">6</span></div>
+              <div class="tile blue cut"><span class="pos">5</span>8</div>
+              <div class="tile hidden"><span class="pos">4</span></div>
+              <div class="tile hidden"><span class="pos">3</span></div>
+              <div class="tile selectable"><span class="pos">2</span>?</div>
+              <div class="tile hidden"><span class="pos">1</span></div>
+            </div>
+            <div class="range-end">
+              <span class="num">1</span>
+              <span class="arrow">→</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ─── 自分のスタンド + アクションパネル ─── -->
+      <div class="my-area">
+
+        <!-- 自分の手札 -->
+        <div class="stand is-me is-current-turn">
+          <div class="stand-info">
+            <div class="stand-name">
+              <div class="avatar" style="border-color:var(--safe); color:var(--safe);">山</div>
+              YAMAMOTO (YOU)
+            </div>
+            <div class="stand-meta">
+              <span class="tag you">YOU</span>
+              <span class="tag character">CAPTAIN'S RADAR</span>
+              <span class="tag turn-now">YOUR TURN</span>
+              <span class="tag">7/8</span>
+            </div>
+          </div>
+          <div class="tiles-wrap">
+            <div class="range-end">
+              <span class="num">1</span>
+              <span class="arrow">→</span>
+            </div>
+            <div class="tiles">
+              <!-- 自分視点: 左から右に昇順 -->
+              <div class="tile blue selected"><span class="pos">1</span>1</div>
+              <div class="tile blue"><span class="pos">2</span>2</div>
+              <div class="tile blue"><span class="pos">3</span>4</div>
+              <div class="tile blue cut"><span class="pos">4</span>6</div>
+              <div class="tile blue"><span class="pos">5</span>7</div>
+              <div class="tile yellow"><span class="pos">6</span>Y</div>
+              <div class="tile red"><span class="pos">7</span>R</div>
+              <div class="tile blue"><span class="pos">8</span>11</div>
+            </div>
+            <div class="range-end">
+              <span class="arrow">←</span>
+              <span class="num">12</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- アクションパネル: STEP 3 PREVIEW 状態 -->
+        <div class="action-panel">
+
+          <div class="action-step">
+            <div class="step-label">SENDER (YOU)</div>
+            <div class="step-content hidden-from-others">
+              <span class="num-badge">[1]</span> 1番目 / <span style="color:var(--blue);">青 1</span>
+            </div>
+            <div style="font-size:9px; color:var(--muted); margin-top:2px;">
+              他のプレイヤーには非公開
+            </div>
+          </div>
+
+          <div class="arrow-mid">⟶</div>
+
+          <div class="action-step">
+            <div class="step-label">TARGET</div>
+            <div class="step-content">
+              <span style="color:var(--text);">TANAKA</span> /
+              <span class="num-badge" style="color:var(--warn); border-color:var(--warn);">[4]</span> 4番目 (相手視点)
+            </div>
+            <div class="declare-row" style="margin-top:6px;">
+              <span class="label">DECLARE</span>
+              <span class="value">1</span>
+              <button class="btn advanced">▼ 値変更</button>
+            </div>
+          </div>
+
+          <div class="panel-buttons">
+            <button class="btn confirm">OK / 確定</button>
+            <button class="btn cancel">キャンセル</button>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- ヒントバー -->
+      <div class="hint-bar">
+        <span><span class="key">ENTER</span> 確定</span>
+        <span class="sep">|</span>
+        <span><span class="key">ESC</span> キャンセル</span>
+        <span class="sep">|</span>
+        <span><span class="key">CLICK</span> タイル選択</span>
+        <span class="sep">|</span>
+        <span style="margin-left:auto; color:var(--text-dim);">
+          ※ Discord でボイチャ中。具体的な数字を直接話してはいけません
+        </span>
+      </div>
+
+    </div>
+
+    <!-- ═══════════ サイドバー (システムログ) ═══════════ -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">SYSTEM LOG</span>
+        <span class="sidebar-meta">8 events</span>
+      </div>
+      <div class="log-list">
+        <div class="log-entry system">
+          <span class="ts">12:00:08</span>ミッション 7「CRITICAL CHARACTER」開始
+        </div>
+        <div class="log-entry info">
+          <span class="ts">12:00:24</span>
+          <span class="who">SUZUKI</span> が初期ヒントで [青3] を公開
+        </div>
+        <div class="log-entry info">
+          <span class="ts">12:00:31</span>
+          <span class="who">SATO</span> が初期ヒントで [青7] を公開
+        </div>
+        <div class="log-entry ok">
+          <span class="ts">12:01:15</span>
+          📣 <span class="who">SUZUKI</span> → TANAKA[7番目] を「<b>10</b>」と宣言 → ✓ 正解
+        </div>
+        <div class="log-entry fail">
+          <span class="ts">12:02:03</span>
+          📣 <span class="who">TANAKA</span> → SATO[3番目] を「<b>5</b>」と宣言 → ✗ 不正解 (実は 3) / DIAL +1
+        </div>
+        <div class="log-entry ok">
+          <span class="ts">12:02:48</span>
+          🔒 <span class="who">SUZUKI</span> Solo Cut: 同値 [3] × 4 完了
+        </div>
+        <div class="log-entry cert">
+          <span class="ts">12:02:48</span>
+          ✅ 数字「<b>3</b>」が確定トークン化
+        </div>
+        <div class="log-entry ok">
+          <span class="ts">12:03:15</span>
+          📣 <span class="who">NAKAMURA</span> → YAMAMOTO[4番目] を「<b>6</b>」と宣言 → ✓ 正解
+        </div>
+        <div class="log-entry cert">
+          <span class="ts">12:03:15</span>
+          ✅ 数字「<b>6</b>」が確定トークン化
+        </div>
+        <div class="log-entry fail">
+          <span class="ts">12:04:02</span>
+          📣 <span class="who">SATO</span> → SUZUKI[5番目] を「<b>11</b>」と宣言 → ✗ 不正解 (実は 9) / DIAL +1
+        </div>
+        <div class="log-entry info">
+          <span class="ts">12:04:30</span>
+          🛠 <span class="who">SUZUKI</span> が装備「ミッツケル探知機 (3)」を解禁
+        </div>
+        <div class="log-entry ok">
+          <span class="ts">12:05:18</span>
+          🔒 <span class="who">NAKAMURA</span> Solo Cut: 残り [8] × 2 完了
+        </div>
+        <div class="log-entry cert">
+          <span class="ts">12:05:18</span>
+          ✅ 数字「<b>8</b>」が確定トークン化
+        </div>
+        <div class="log-entry system">
+          <span class="ts">12:06:00</span>YAMAMOTO の手番です
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+</div>
+
+</body>
+</html>
