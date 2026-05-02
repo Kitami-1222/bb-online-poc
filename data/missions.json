@@ -1,3 +1,50 @@
 {
-  "missions": []
+  "missions": [
+    {
+      "id": 1,
+      "title": "TRAINING DAY",
+      "subtitle": "基本ルール",
+      "description": "爆弾処理班の研修日。青コードのみで、デュオカットの基本を覚える。赤も黄もない、装備もキャラクター能力もない。失敗してもダイヤルが進むだけ──ただしドクロまで到達したら本当に爆発する。",
+      "category": "tutorial",
+      "surpriseBox": 0,
+      "hasSoundFile": false,
+
+      "tiles": {
+        "blue": [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5],
+        "yellowCount": 0,
+        "redCount": 0
+      },
+
+      "standCounts": {
+        "2": { "captain": 2, "other": 2 },
+        "3": { "captain": 2, "other": 1 },
+        "4": { "captain": 1, "other": 1 },
+        "5": { "captain": 1, "other": 1 }
+      },
+
+      "dialMaxByPlayerCount": {
+        "2": 6,
+        "3": 6,
+        "4": 6,
+        "5": 6
+      },
+
+      "specialRules": {
+        "canSoloCutQuad": false,
+        "canSoloCutRemaining2": false,
+        "canRevealReds": false,
+        "skipCharacterSelect": true,
+        "skipEquipment": true,
+        "skipMarkers": true
+      },
+
+      "implemented": true,
+
+      "_notes": [
+        "[要確認] タイル構成 (青 1〜5 各 4 枚 = 20 枚) は SPEC §5.3.2「縮小した青のみ」からの推測値",
+        "[要確認] dialMaxByPlayerCount=6 は SPEC §2.4.2 で [要確認] 扱い、チュートリアル想定で甘め",
+        "[要確認] 訓練ミッションでは Solo Cut / Reveal Reds / 装備 / キャラ / マーカーを全て無効化"
+      ]
+    }
+  ]
 }
