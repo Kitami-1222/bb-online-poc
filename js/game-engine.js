@@ -53,11 +53,16 @@ const Engine = {
     const safeCaptainIdx = captainIdx >= 0 ? captainIdx : 0;
 
     // ─── Step 4: スタンド配分 ───
-    const standCounts = mission.standCounts[playerCount] || mission.standCounts[String(playerCount)];
-    if (!standCounts) {
+    // [ハウスルール] 公式は 2 人/3 人で隊長等が 2 スタンド持ちだが、
+    // 全員 1 スタンドに統一 (見やすさ重視。Phase 3 で装備カードが
+    // スタンド単位で効くものが出たら再考)
+    const FORCE_SINGLE_STAND = true;
+    const standCountsRaw = mission.standCounts[playerCount] || mission.standCounts[String(playerCount)];
+    if (!standCountsRaw) {
       console.error('[Engine] standCounts missing for playerCount:', playerCount);
       return false;
     }
+    const standCounts = FORCE_SINGLE_STAND ? { captain: 1, other: 1 } : standCountsRaw;
 
     // プレイヤー構築 (隊長を seat 0 に並べ替え)
     const orderedPlayers = this._reorderForCaptain(lobbyPlayers, safeCaptainIdx);

@@ -362,12 +362,12 @@ const Game = {
       .join('');
 
     if (isMine) {
-      // 自分: 左 = min, 右 = max (左→右昇順)
+      // 自分: 左 = min, 右 = max (左→右昇順)。矢印は外向きで他人側と統一
       return `
         <div class="tiles-wrap">
-          <div class="range-end"><span class="num">${minVal}</span><span class="arrow">→</span></div>
+          <div class="range-end"><span class="arrow">←</span><span class="num">${minVal}</span></div>
           <div class="tiles" data-stand-id="${stand.id}">${tilesHtml}</div>
-          <div class="range-end"><span class="arrow">←</span><span class="num">${maxVal}</span></div>
+          <div class="range-end"><span class="num">${maxVal}</span><span class="arrow">→</span></div>
         </div>
       `;
     } else {
