@@ -3,7 +3,8 @@
 /* ════════════════════════════════════════════════
    App — 状態管理 + 画面遷移の中央
    ──────────────────────────────────────────────
-   Phase 1: ロビーまで。ゲームロジックは Phase 2 以降。
+   Phase 1: ロビー (PeerJS 接続 + 参加者リスト)
+   Phase 2: ミッション選択 + ゲーム開始 + STATE_UPDATE
    ════════════════════════════════════════════════ */
 
 const MAX_PLAYERS = 5;
@@ -11,27 +12,35 @@ const MIN_PLAYERS = 2;
 
 const App = {
   /* ─── 自分の情報 ─── */
-  myClientId: null,   // localStorage 永続の UUID (再接続用)
+  myClientId: null,
   myName: '',
-  myPeerId: null,     // PeerJS の peer.id (毎回変わる)
+  myPeerId: null,
   isHost: false,
 
   /* ─── ロビー状態 ─── */
-  roomId: null,         // ホスト時は自分の Room ID、クライアント時は接続先
-  lobbyPlayers: [],     // [{ peerId, clientId, name, isHost }]
+  roomId: null,
+  lobbyPlayers: [],          // [{ peerId, clientId, name, isHost }]
+  selectedMissionId: null,   // ホスト・クライアント共通 (LOBBY_STATE で同期)
 
-  /* ─── ゲーム状態 (Phase 2 以降) ─── */
-  game: null,
+  /* ─── ミッションデータ (起動時にロード) ─── */
+  missionList: [],
 
-  /* ─── 起動 ─── */
-  init() {
+  /* ─── ゲーム状態 ─── */
+  /** 自分視点でフィルタ済みのゲーム状態 (UI 描画用) */
+  localView: null,
+  /** 現在のミッションデータ (GAME_START から保持) */
+  currentMission: null,
+
+  /* ════════════════════════════════════════════════
+     起動
+     ════════════════════════════════════════════════ */
+
+  async init() {
     this.myClientId = getOrCreateClientId();
     console.info('[App] my clientId:', this.myClientId);
 
-    // ネットワーク → App 方向のハンドラ登録
-    Net.on('connection-state', (state, text) => {
-      Lobby.updateConnectionStatus(state, text);
-    });
+    // ネットワークイベント
+    Net.on('connection-state', (state, text) => Lobby.updateConnectionStatus(state, text));
     Net.on('peer-connect', (peerId) => this.handlePeerConnected(peerId));
     Net.on('peer-disconnect', (peerId) => this.handlePeerDisconnected(peerId));
     Net.on('host-disconnect', () => this.handleHostDisconnected());
@@ -41,20 +50,39 @@ const App = {
     Net.onMessage('JOIN_REJECTED', (msg) => this.handleJoinRejected(msg));
     Net.onMessage('LOBBY_STATE', (msg) => this.handleLobbyState(msg));
 
-    // 初期画面: エントリ
+    // ゲーム関連メッセージ
+    Net.onMessage('GAME_START', (msg) => this._handleGameStartLocal(msg));
+    Net.onMessage('STATE_UPDATE', (msg) => this._handleStateUpdateLocal(msg));
+    Net.onMessage('GAME_RESULT', (msg) => this._handleGameResultLocal(msg));
+    Net.onMessage('ABORT', (msg) => this.handleAbort(msg));
+
+    // クライアント → ホスト方向のアクション (ホストが受信)
+    Net.onMessage('INITIAL_HINT', (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('ACTION_DUAL_CUT', (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+
+    // ミッションデータをロード (バックグラウンドで)
+    MissionLoader.loadAll().then((missions) => {
+      this.missionList = missions;
+      // ロビー画面が表示済みならグリッド再描画
+      if (Lobby.currentScreen === 'room') Lobby.renderMissionGrid();
+      // 実装済みミッションがあれば最初の 1 つをデフォルト選択
+      if (this.isHost && this.selectedMissionId === null) {
+        const firstImpl = missions.find((m) => m.implemented);
+        if (firstImpl) {
+          this.selectMission(firstImpl.id, false); // broadcast せず初期化のみ
+        }
+      }
+    });
+
     Lobby.showEntry();
   },
 
   /* ════════════════════════════════════════════════
-     ホスト側のフロー
+     ホスト: ルーム作成
      ════════════════════════════════════════════════ */
 
-  /** ホストとして Room を作成 */
   async createRoom(name) {
-    if (!name) {
-      alert('名前を入力してください');
-      return;
-    }
+    if (!name) { alert('名前を入力してください'); return; }
     this.myName = name;
     this.isHost = true;
 
@@ -63,13 +91,18 @@ const App = {
       this.roomId = roomId;
       this.myPeerId = Net.myPeerId;
 
-      // ホスト自身もロビーリストに追加 (常に先頭 = HOST バッジ)
       this.lobbyPlayers = [{
         peerId: this.myPeerId,
         clientId: this.myClientId,
         name: this.myName,
         isHost: true,
       }];
+
+      // ミッションが既にロード済みならデフォルト選択
+      if (this.missionList.length > 0 && this.selectedMissionId === null) {
+        const firstImpl = this.missionList.find((m) => m.implemented);
+        if (firstImpl) this.selectedMissionId = firstImpl.id;
+      }
 
       Lobby.showRoom();
     } catch (e) {
@@ -79,64 +112,52 @@ const App = {
     }
   },
 
-  /** ホスト: 新規クライアントが接続した (まだ参加者リストには加えない、JOIN_REQUEST 待ち) */
   handlePeerConnected(peerId) {
     console.info('[App] peer connected (awaiting JOIN_REQUEST):', peerId);
   },
 
-  /** ホスト: クライアントが切断した */
   handlePeerDisconnected(peerId) {
     if (!this.isHost) return;
     console.info('[App] peer disconnected:', peerId);
-    // [要確認] Phase 1 ではシンプルにロビーから除外。Phase 3 で再接続待機 (60 秒ホールド) を実装
+    // [要確認] Phase 1: シンプルにロビーから除外。Phase 3 で再接続待機 (60 秒ホールド)
     const before = this.lobbyPlayers.length;
     this.lobbyPlayers = this.lobbyPlayers.filter((p) => p.peerId !== peerId);
     if (this.lobbyPlayers.length !== before) {
+      // ゲーム中に切断された場合
+      if (Engine.state) {
+        // [要確認] Phase 3 で再接続待機実装。Phase 2 ではゲーム強制終了
+        Net.broadcast({ type: 'ABORT', reason: 'プレイヤーが切断されました' });
+        Engine.reset();
+        this.localView = null;
+        this.currentMission = null;
+        Lobby.showRoom();
+      }
       this.broadcastLobbyState();
       Lobby.renderRoom();
     }
   },
 
-  /** ホスト: JOIN_REQUEST を受信 */
   handleJoinRequest(msg, senderPeerId) {
     if (!this.isHost) return;
     console.info('[App] JOIN_REQUEST from', senderPeerId, msg);
 
-    // 名前バリデーション
     const name = (msg.name || '').trim().slice(0, 12) || 'Operative';
 
-    // 満員チェック
     if (this.lobbyPlayers.length >= MAX_PLAYERS) {
-      Net.send(senderPeerId, {
-        type: 'JOIN_REJECTED',
-        reason: `ルームが満員です (最大 ${MAX_PLAYERS} 名)`,
-      });
+      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: `ルームが満員です (最大 ${MAX_PLAYERS} 名)` });
       return;
     }
-
-    // ゲーム進行中チェック (Phase 2 以降)
-    if (this.game) {
+    if (Engine.state) {
       // [要確認] Phase 3 で clientId 一致なら再接続を許可する
-      Net.send(senderPeerId, {
-        type: 'JOIN_REJECTED',
-        reason: 'ゲーム進行中です',
-      });
+      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: 'ゲーム進行中です' });
       return;
     }
-
-    // clientId 重複チェック (Phase 1 ではシンプルに拒否)
     const dup = this.lobbyPlayers.find((p) => p.clientId === msg.clientId);
     if (dup) {
-      // [要確認] Phase 3 で再接続による席引継ぎを実装
-      console.warn('[App] duplicate clientId, rejecting:', msg.clientId);
-      Net.send(senderPeerId, {
-        type: 'JOIN_REJECTED',
-        reason: '同じクライアント ID が既に参加中です',
-      });
+      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: '同じクライアント ID が既に参加中です' });
       return;
     }
 
-    // 参加者追加
     this.lobbyPlayers.push({
       peerId: senderPeerId,
       clientId: msg.clientId,
@@ -148,7 +169,10 @@ const App = {
     Lobby.renderRoom();
   },
 
-  /** ホスト: ロビー状態を全クライアントへ配信 */
+  /* ════════════════════════════════════════════════
+     ホスト: ロビー状態を全クライアントへ配信
+     ════════════════════════════════════════════════ */
+
   broadcastLobbyState() {
     if (!this.isHost) return;
     const payload = {
@@ -159,24 +183,31 @@ const App = {
         name: p.name,
         isHost: p.isHost,
       })),
-      // Phase 2 以降で追加される情報 (現状はプレースホルダ)
-      selectedMission: null,
-      isReady: false,
-      distributionMode: 'random',
+      selectedMission: this.selectedMissionId,
+      isReady: this.lobbyPlayers.length >= MIN_PLAYERS,
+      distributionMode: 'random', // [要確認] Phase 4 で host_manual 追加
     };
     Net.broadcast(payload);
   },
 
   /* ════════════════════════════════════════════════
-     クライアント側のフロー
+     ミッション選択 (ホストのみ操作可)
      ════════════════════════════════════════════════ */
 
-  /** クライアントとして Room に参加 */
+  selectMission(id, broadcast = true) {
+    if (!this.isHost) return;
+    this.selectedMissionId = id;
+    Lobby.renderMissionGrid();
+    Lobby.renderStartButton();
+    if (broadcast) this.broadcastLobbyState();
+  },
+
+  /* ════════════════════════════════════════════════
+     クライアント: 参加処理
+     ════════════════════════════════════════════════ */
+
   async joinRoom(name, roomIdInput) {
-    if (!name) {
-      alert('名前を入力してください');
-      return;
-    }
+    if (!name) { alert('名前を入力してください'); return; }
     if (!isValidRoomId(roomIdInput)) {
       alert('Room ID が不正です (4 文字の英数字、紛らわしい文字 0/O/1/I/L は使えません)');
       return;
@@ -189,43 +220,121 @@ const App = {
       await Net.joinRoom(this.roomId);
       this.myPeerId = Net.myPeerId;
 
-      // JOIN_REQUEST 送信
       Net.sendToHost({
         type: 'JOIN_REQUEST',
         name: this.myName,
         clientId: this.myClientId,
       });
-      // ホストからの LOBBY_STATE 受信を待つ (handleLobbyState で画面遷移)
     } catch (e) {
       console.error('[App] joinRoom failed:', e);
       alert('接続に失敗しました: ' + (e.type || e.message || 'unknown'));
     }
   },
 
-  /** クライアント: ホストから LOBBY_STATE を受信 */
   handleLobbyState(msg) {
-    if (this.isHost) return; // ホストは自前で管理しているので無視
+    if (this.isHost) return;
     console.info('[App] LOBBY_STATE:', msg);
     this.lobbyPlayers = msg.players || [];
+    this.selectedMissionId = msg.selectedMission ?? null;
 
-    // 初回受信時は画面遷移、2 回目以降は再描画のみ
     if (Lobby.currentScreen !== 'room') {
       Lobby.showRoom();
     } else {
       Lobby.renderRoom();
+      Lobby.renderMissionGrid();
     }
   },
 
-  /** クライアント: JOIN_REJECTED を受信 */
   handleJoinRejected(msg) {
     alert('参加できません: ' + (msg.reason || '理由不明'));
     location.reload();
   },
 
-  /** クライアント: ホストとの接続が切れた */
   handleHostDisconnected() {
     alert('ホストとの接続が切れました');
     location.reload();
+  },
+
+  handleAbort(msg) {
+    alert('ゲームが中断されました: ' + (msg.reason || ''));
+    Engine.reset();
+    this.localView = null;
+    this.currentMission = null;
+    // クライアント側はロビーが既に消えてるので showRoom で再表示
+    Lobby.showRoom();
+  },
+
+  /* ════════════════════════════════════════════════
+     ホスト: ゲーム開始
+     ════════════════════════════════════════════════ */
+
+  async startGame() {
+    if (!this.isHost) return;
+    if (this.lobbyPlayers.length < MIN_PLAYERS) {
+      alert('最低 2 名必要です');
+      return;
+    }
+    if (this.selectedMissionId === null) {
+      alert('ミッションを選択してください');
+      return;
+    }
+    // [要確認] Phase 2: 隊長はホスト固定。Phase 3 でロビー UI から指定可能にする
+    const ok = await Engine.start(this.selectedMissionId, this.lobbyPlayers, this.myPeerId);
+    if (!ok) {
+      alert('ゲーム開始に失敗しました (コンソールログを確認してください)');
+    }
+  },
+
+  /* ════════════════════════════════════════════════
+     ゲーム開始メッセージ受信 (ホストもローカルで呼ぶ)
+     ════════════════════════════════════════════════ */
+
+  _handleGameStartLocal(msg) {
+    console.info('[App] GAME_START', msg);
+    this.localView = msg.state;
+    this.currentMission = msg.mission;
+    Game.show(msg.mission);
+  },
+
+  _handleStateUpdateLocal(msg) {
+    if (!msg || !msg.state) return;
+    this.localView = msg.state;
+    Game.render();
+  },
+
+  _handleGameResultLocal(msg) {
+    console.info('[App] GAME_RESULT', msg);
+    if (msg.state) this.localView = msg.state;
+    Game.showResult(msg.result, msg.message);
+  },
+
+  /* ════════════════════════════════════════════════
+     アクション送信 (ホスト時はローカル処理にショートカット)
+     ════════════════════════════════════════════════ */
+
+  sendAction(msg) {
+    if (this.isHost) {
+      // ホスト本人: Engine に直接ディスパッチ
+      Engine.handleClientMessage(msg, this.myPeerId);
+    } else {
+      Net.sendToHost(msg);
+    }
+  },
+
+  /* ════════════════════════════════════════════════
+     ロビー戻し
+     ════════════════════════════════════════════════ */
+
+  returnToLobby() {
+    if (this.isHost) {
+      // ホストはエンジンをリセットしてロビー再表示
+      Engine.reset();
+      // 全クライアントにも通知 (LOBBY_STATE で十分、明示的な MOVE_TO_LOBBY は不要)
+      this.broadcastLobbyState();
+    }
+    this.localView = null;
+    this.currentMission = null;
+    Lobby.showRoom();
   },
 };
 

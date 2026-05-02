@@ -4,7 +4,8 @@
    ロビー画面の描画と入力ハンドラ
    ──────────────────────────────────────────────
    Phase 1: エントリ画面 + ルーム画面 (参加者リスト)
-   ミッション選択 / 配布エディタは Phase 2/4 で実装
+   Phase 2: ミッション選択 (M1) + Start ボタン
+   配布エディタ (Host Manual) は Phase 4
    ════════════════════════════════════════════════ */
 
 const Lobby = {
@@ -56,7 +57,6 @@ const Lobby = {
       </div>
     `;
 
-    /* ─── イベントバインド ─── */
     $('btn-host').addEventListener('click', () => {
       const name = $('player-name').value.trim();
       App.createRoom(name);
@@ -73,14 +73,10 @@ const Lobby = {
       App.joinRoom(name, roomId);
     });
 
-    // Enter キーで進める
     $('player-name').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
-        if ($('join-input').style.display === 'block') {
-          $('btn-join').click();
-        } else {
-          $('btn-host').click();
-        }
+        if ($('join-input').style.display === 'block') $('btn-join').click();
+        else $('btn-host').click();
       }
     });
     $('join-id').addEventListener('keydown', (e) => {
@@ -91,7 +87,7 @@ const Lobby = {
   },
 
   /* ════════════════════════════════════════════════
-     ルーム画面: 参加者リスト + Room ID 表示
+     ルーム画面: 参加者 + ミッション選択 + Start
      ════════════════════════════════════════════════ */
 
   showRoom() {
@@ -106,7 +102,7 @@ const Lobby = {
         </div>
         <div class="topbar-right">
           <div class="topbar-room"><span class="label">ROOM</span><span id="topbar-room-id">${escapeHtml(roomId)}</span></div>
-          <div class="topbar-room"><span class="label">PLAYERS</span><span id="topbar-player-count">${App.lobbyPlayers.length}/${MAX_PLAYERS}</span></div>
+          <div class="topbar-room"><span class="label">PLAYERS</span><span id="topbar-player-count">${App.lobbyPlayers.length}/5</span></div>
           <div class="conn-status">
             <span class="led online" id="conn-led"></span>
             <span id="conn-text">ONLINE</span>
@@ -129,55 +125,116 @@ const Lobby = {
           </div>
 
           <div class="field">
-            <label>Operatives in Room (<span id="player-count">${App.lobbyPlayers.length}</span> / ${MAX_PLAYERS})</label>
+            <label>Operatives in Room (<span id="player-count">${App.lobbyPlayers.length}</span> / 5)</label>
             <ul class="player-list" id="player-list"></ul>
           </div>
 
-          <div class="phase1-notice">
-            <div class="phase1-notice-title">// PHASE 1 // 接続テスト用骨組み</div>
-            <div class="phase1-notice-body">
-              現在は PeerJS 接続と参加者リスト共有のみが動作します。<br>
-              ミッション選択・ゲーム開始は Phase 2 以降で実装予定。
-            </div>
+          <div class="mission-select">
+            <label class="mission-select-label">Mission Briefing</label>
+            <div class="mission-grid" id="mission-grid"></div>
           </div>
 
           <button class="btn" id="btn-start" style="width:100%;" disabled>
-            Start Mission // Phase 2 以降で実装
+            Start Mission
           </button>
         </div>
       </div>
     `;
 
     this.renderRoom();
+    this.renderMissionGrid();
+    this.renderStartButton();
     this.updateConnectionStatus(
       'online',
       App.isHost ? `HOST // ${roomId}` : `GUEST // ${roomId}`
     );
+
+    if (App.isHost) {
+      $('btn-start').addEventListener('click', () => App.startGame());
+    }
   },
 
-  /* 参加者リストの再描画のみ (DOM 全体は再構築しない) */
+  /* 参加者リストの再描画のみ */
   renderRoom() {
     const ul = $('player-list');
     if (!ul) return;
-
     ul.innerHTML = '';
     App.lobbyPlayers.forEach((p) => {
       const isMe = p.peerId === App.myPeerId;
       const li = document.createElement('li');
       li.innerHTML = `
-        <span class="player-name">${escapeHtml(p.name)}${
-          isMe ? '<span class="badge me">YOU</span>' : ''
-        }</span>
+        <span class="player-name">${escapeHtml(p.name)}${isMe ? '<span class="badge me">YOU</span>' : ''}</span>
         <span class="badge ${p.isHost ? 'host' : ''}">${p.isHost ? 'HOST' : 'OPERATIVE'}</span>
       `;
       ul.appendChild(li);
     });
 
-    // カウンタ更新
     const countEl = $('player-count');
     const topbarCountEl = $('topbar-player-count');
     if (countEl) countEl.textContent = App.lobbyPlayers.length;
-    if (topbarCountEl) topbarCountEl.textContent = `${App.lobbyPlayers.length}/${MAX_PLAYERS}`;
+    if (topbarCountEl) topbarCountEl.textContent = `${App.lobbyPlayers.length}/5`;
+
+    // Start ボタンの有効性も更新
+    this.renderStartButton();
+  },
+
+  /* ミッション選択グリッドを描画 */
+  renderMissionGrid() {
+    const grid = $('mission-grid');
+    if (!grid) return;
+    const missions = App.missionList || [];
+    if (missions.length === 0) {
+      grid.innerHTML = `<div style="color:var(--muted); font-size:11px;">ミッションを読み込み中…</div>`;
+      return;
+    }
+    grid.innerHTML = missions
+      .map((m) => {
+        const isSelected = App.selectedMissionId === m.id;
+        const isImpl = m.implemented === true;
+        const disabled = !isImpl;
+        const classes = ['mission-card'];
+        if (isSelected) classes.push('selected');
+        if (disabled) classes.push('disabled');
+        return `
+          <div class="${classes.join(' ')}" data-mission="${m.id}">
+            <div class="badge-impl ${isImpl ? '' : 'unimpl'}">${isImpl ? '実装済' : '未実装'}</div>
+            <div class="num">M${m.id}</div>
+            <div class="title">${escapeHtml(m.title || '')}</div>
+            <div class="desc">${escapeHtml(m.subtitle || '')}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // クリックイベント (ホストのみ)
+    if (App.isHost) {
+      grid.querySelectorAll('.mission-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          if (card.classList.contains('disabled')) return;
+          const id = parseInt(card.dataset.mission, 10);
+          App.selectMission(id);
+        });
+      });
+    }
+  },
+
+  /* Start ボタンの活性制御 (host + 2 名以上 + ミッション選択済み) */
+  renderStartButton() {
+    const btn = $('btn-start');
+    if (!btn) return;
+    if (!App.isHost) {
+      btn.style.display = 'none';
+      return;
+    }
+    btn.style.display = '';
+    const playerCount = App.lobbyPlayers.length;
+    const ready = playerCount >= 2 && App.selectedMissionId !== null;
+    btn.disabled = !ready;
+    btn.textContent = ready
+      ? `Start Mission [${playerCount} 名]`
+      : playerCount < 2
+        ? `Start Mission [最低 2 名必要]`
+        : `Start Mission [ミッション未選択]`;
   },
 
   /* ════════════════════════════════════════════════
