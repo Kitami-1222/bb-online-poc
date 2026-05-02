@@ -469,9 +469,10 @@ const Game = {
 
       if (isMine) {
         // 自分のタイル: STEP 1 (青または黄)
-        // [要確認] Phase 2 では Mission 1 で青のみなので赤は来ない
+        // 切断済みは不可。hidden / revealed (= 初期ヒント公開済み) どちらも source として選択可
+        // [要確認] Phase 2 は Mission 1 で赤が無いが、公式ルール上「自分の赤」は宣言できないので除外
         if (tile.color === 'red') return false;
-        if (tile.state !== 'hidden') return false;
+        if (tile.state === 'cut') return false;
         return true;
       } else {
         // 他人のタイル: STEP 2、ただし STEP 1 が選択済みである必要
