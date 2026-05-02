@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1920, initial-scale=1.0">
+  <title>BOMB BUSTERS ONLINE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Major+Mono+Display&family=JetBrains+Mono:wght@400;500;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- PeerJS (CDN, バージョン固定) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- 共通ユーティリティ → ネット → データ → ロジック → UI → エントリ の順 -->
+  <script src="js/utils.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/mission-loader.js"></script>
+  <script src="js/game-engine.js"></script>
+  <script src="js/ui-lobby.js"></script>
+  <script src="js/ui-game.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

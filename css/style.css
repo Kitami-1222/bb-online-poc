@@ -1,0 +1,332 @@
+/* ════════════════════════════════════════════════════════════
+   BOMB BUSTERS ONLINE — メインスタイル
+   ──────────────────────────────────────────────────────────
+   SPEC §7.1 のダーク系コックピット風。
+   Phase 1 ではロビー画面のみ。Phase 2 以降でゲーム画面を追加する。
+   ════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 背景・ライン */
+  --bg-0: #0a0d0a;
+  --bg-1: #12161a;
+  --bg-2: #1a1f24;
+  --bg-3: #232930;
+  --line: #2a3038;
+  --line-bright: #3d4651;
+
+  /* アクセント・状態色 */
+  --amber: #d4a338;
+  --amber-bright: #f0bc4c;
+  --amber-dim: #8c6e26;
+  --warn: #ff3838;
+  --warn-glow: rgba(255, 56, 56, 0.4);
+  --safe: #4ade80;
+  --safe-glow: rgba(74, 222, 128, 0.4);
+
+  /* タイル色 */
+  --yellow: #f5d442;
+  --blue: #4a9eff;
+  --blue-dim: #2a5a8c;
+
+  /* テキスト */
+  --text: #e8e6df;
+  --text-dim: #b0b0a8;
+  --muted: #7d8088;
+
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--bg-0);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  min-height: 100vh;
+}
+
+/* グリッド + 微妙なグラデで「コックピット感」 */
+body {
+  background-image:
+    radial-gradient(circle at 20% 0%,   rgba(212, 163, 56, 0.04) 0%, transparent 40%),
+    radial-gradient(circle at 80% 100%, rgba(255,  56, 56, 0.04) 0%, transparent 40%),
+    linear-gradient(rgba(212, 163, 56, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212, 163, 56, 0.02) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
+
+#app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ═════════════ ヘッダー ═════════════ */
+header.topbar {
+  border-bottom: 1px solid var(--line);
+  padding: 0 24px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
+  flex-shrink: 0;
+}
+
+.brand {
+  font-family: 'Major Mono Display', monospace;
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  color: var(--amber);
+}
+.brand .sub {
+  font-family: 'Special Elite', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.3em;
+  margin-left: 16px;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.topbar-room {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--amber);
+  letter-spacing: 0.1em;
+}
+.topbar-room .label {
+  color: var(--muted);
+  margin-right: 6px;
+}
+
+/* 接続ステータス LED */
+.conn-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 6px currentColor;
+  transition: background 0.3s;
+}
+.led.online { background: var(--safe); }
+.led.connecting {
+  background: var(--yellow);
+  animation: blink 1s infinite;
+}
+.led.offline { background: var(--warn); }
+@keyframes blink { 50% { opacity: 0.3; } }
+
+/* ═════════════ ロビー画面 ═════════════ */
+.lobby-screen {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.lobby-card {
+  width: 100%;
+  max-width: 580px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  padding: 32px;
+  box-shadow: var(--shadow);
+  position: relative;
+}
+/* コックピット感の角飾り */
+.lobby-card::before {
+  content: "";
+  position: absolute;
+  top: -1px; left: -1px;
+  width: 40px; height: 40px;
+  border-top: 2px solid var(--amber);
+  border-left: 2px solid var(--amber);
+}
+.lobby-card::after {
+  content: "";
+  position: absolute;
+  bottom: -1px; right: -1px;
+  width: 40px; height: 40px;
+  border-bottom: 2px solid var(--amber);
+  border-right: 2px solid var(--amber);
+}
+
+.lobby-card h1 {
+  font-family: 'Major Mono Display', monospace;
+  font-size: 28px;
+  letter-spacing: 0.1em;
+  color: var(--amber);
+  margin-bottom: 4px;
+}
+.lobby-card .tagline {
+  font-family: 'Special Elite', monospace;
+  color: var(--muted);
+  margin-bottom: 28px;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+}
+
+/* ═════════════ フォーム部品 ═════════════ */
+.field { margin-bottom: 18px; }
+.field label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+.input {
+  width: 100%;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 10px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.input:focus { border-color: var(--amber); }
+
+.row { display: flex; gap: 12px; }
+.row > * { flex: 1; }
+
+.btn {
+  background: transparent;
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  padding: 10px 18px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn:hover { background: var(--amber); color: var(--bg-0); }
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn:disabled:hover { background: transparent; color: var(--amber); }
+.btn.muted { border-color: var(--muted); color: var(--muted); }
+.btn.muted:hover { background: var(--muted); color: var(--bg-0); }
+
+.divider {
+  text-align: center;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  margin: 18px 0;
+  position: relative;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 38%;
+  height: 1px;
+  background: var(--line);
+}
+.divider::before { left: 0; }
+.divider::after  { right: 0; }
+
+/* ═════════════ ルーム表示 (参加後) ═════════════ */
+.room-info {
+  background: var(--bg-2);
+  border: 1px dashed var(--line);
+  padding: 16px;
+  margin-bottom: 18px;
+}
+.room-id-display {
+  font-family: 'Major Mono Display', monospace;
+  font-size: 36px;
+  color: var(--amber);
+  letter-spacing: 0.3em;
+  text-align: center;
+  margin-bottom: 8px;
+  text-shadow: 0 0 12px rgba(212, 163, 56, 0.3);
+}
+.room-info .hint {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+/* 参加者リスト */
+.player-list {
+  list-style: none;
+  margin-bottom: 18px;
+}
+.player-list li {
+  padding: 10px 14px;
+  background: var(--bg-2);
+  border-left: 2px solid var(--amber);
+  margin-bottom: 4px;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.player-list .player-name {
+  font-family: 'Special Elite', monospace;
+  color: var(--text);
+  letter-spacing: 0.05em;
+}
+.player-list .badge {
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 0.2em;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+}
+.player-list .badge.host {
+  color: var(--yellow);
+  border-color: var(--amber-dim);
+}
+.player-list .badge.me {
+  color: var(--safe);
+  border-color: var(--safe);
+  margin-left: 6px;
+}
+
+/* Phase 1 暫定告知ボックス */
+.phase1-notice {
+  background: rgba(212, 163, 56, 0.05);
+  border: 1px dashed var(--amber-dim);
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.phase1-notice-title {
+  font-family: 'Major Mono Display', monospace;
+  color: var(--amber);
+  letter-spacing: 0.2em;
+  margin-bottom: 6px;
+  font-size: 10px;
+}
+.phase1-notice-body { color: var(--text-dim); }
+
+/* ═════════════ スクロールバー ═════════════ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); }
+::-webkit-scrollbar-thumb:hover { background: var(--amber-dim); }
