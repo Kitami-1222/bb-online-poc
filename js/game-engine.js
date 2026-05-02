@@ -609,10 +609,19 @@ const Engine = {
   },
 
   _distributeRandom(players, tilePool) {
-    const allStands = [];
-    for (const p of players) {
-      for (const s of p.stands) allStands.push(s);
-    }
+    // ハウスルール: プレイヤー単位で均等配布、端数はランダムなプレイヤーへ +1。
+    // 同じく各プレイヤー内のスタンド間でも均等 + 端数ランダム。
+    // (公式の隊長 2 スタンドの非対称配分は採用しない)
+
+    const playerCount = players.length;
+    const totalTiles = tilePool.length;
+    const perPlayer = Math.floor(totalTiles / playerCount);
+    const playerRemainder = totalTiles - perPlayer * playerCount;
+
+    // 各プレイヤーの取得枚数 (端数を受け取る対象をシャッフル選出)
+    const playerCounts = new Array(playerCount).fill(perPlayer);
+    const pIdx = this._shuffledIndices(playerCount);
+    for (let i = 0; i < playerRemainder; i++) playerCounts[pIdx[i]]++;
 
     // タイルプールをシャッフル (Fisher-Yates)
     const shuffled = tilePool.slice();
@@ -621,18 +630,38 @@ const Engine = {
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 
-    // 均等配布、割り切れない分は前から +1
-    const totalStands = allStands.length;
-    const perStand = Math.floor(shuffled.length / totalStands);
-    const remainder = shuffled.length - perStand * totalStands;
+    // 各プレイヤーへ配布、その後スタンド間で再分配
+    let cursor = 0;
+    for (let p = 0; p < playerCount; p++) {
+      const player = players[p];
+      const myCount = playerCounts[p];
+      const myTiles = shuffled.slice(cursor, cursor + myCount);
+      cursor += myCount;
 
-    let idx = 0;
-    for (let s = 0; s < totalStands; s++) {
-      const count = perStand + (s < remainder ? 1 : 0);
-      for (let k = 0; k < count; k++) {
-        allStands[s].hand.push(shuffled[idx++]);
+      const standCount = player.stands.length;
+      const perStand = Math.floor(myCount / standCount);
+      const standRemainder = myCount - perStand * standCount;
+      const standCounts = new Array(standCount).fill(perStand);
+      const sIdx = this._shuffledIndices(standCount);
+      for (let i = 0; i < standRemainder; i++) standCounts[sIdx[i]]++;
+
+      let tileIdx = 0;
+      for (let s = 0; s < standCount; s++) {
+        for (let k = 0; k < standCounts[s]; k++) {
+          player.stands[s].hand.push(myTiles[tileIdx++]);
+        }
       }
     }
+  },
+
+  /** 0..N-1 をシャッフルした配列を返す */
+  _shuffledIndices(n) {
+    const arr = Array.from({ length: n }, (_, i) => i);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
   },
 
   _sortStand(stand) {

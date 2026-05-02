@@ -385,26 +385,28 @@ const Game = {
   _renderTile(t, owner, isMine) {
     const view = App.localView;
     const isCut = t.state === 'cut';
-    const isHidden = t.color === 'unknown' || t.state === 'hidden';
     const isRevealed = t.state === 'revealed';
+    // 視覚的に「?」で隠すのは「色が unknown」= 他人の未公開タイルだけ。
+    // 自分のタイルは state='hidden' でも値を表示する (SPEC §7.3 表)
+    const isMasked = t.color === 'unknown';
 
     // 表示ラベルとクラス
     let label = '';
     let colorClass = '';
-    if (isCut) {
-      // cut の場合は色情報を持つ (公開後に切断)
-      if (t.color === 'blue') { label = String(t.value); colorClass = 'blue'; }
-      else if (t.color === 'red') { label = 'R'; colorClass = 'red'; }
-      else if (t.color === 'yellow') { label = 'Y'; colorClass = 'yellow'; }
-      else { label = '?'; colorClass = 'hidden'; }
-    } else if (isHidden) {
+    if (isMasked) {
       colorClass = 'hidden';
     } else if (t.color === 'blue') {
-      label = String(t.value); colorClass = 'blue';
+      label = String(t.value);
+      colorClass = 'blue';
     } else if (t.color === 'red') {
-      label = 'R'; colorClass = 'red';
+      label = 'R';
+      colorClass = 'red';
     } else if (t.color === 'yellow') {
-      label = 'Y'; colorClass = 'yellow';
+      label = 'Y';
+      colorClass = 'yellow';
+    } else {
+      label = '?';
+      colorClass = 'hidden';
     }
 
     // 選択可能性判定
