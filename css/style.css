@@ -862,6 +862,24 @@ header.topbar {
   border-color: var(--warn) !important;
   animation: pulse-tag 1s ease-in-out infinite;
 }
+
+/* Solo Cut 候補タイル: 金色グロー + 「click で一発切断」を視覚で示す */
+.tile.solo-cut-eligible {
+  border-color: var(--amber) !important;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 16px rgba(212, 163, 56, 0.6);
+  animation: pulse-solo 1.6s ease-in-out infinite;
+}
+.tile.solo-cut-eligible::after {
+  content: "✂";
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 10px;
+  color: var(--amber);
+}
+@keyframes pulse-solo {
+  50% { box-shadow: 0 0 0 2px var(--amber-bright), 0 0 24px rgba(212, 163, 56, 0.85); }
+}
 .tile.selectable {
   cursor: pointer;
 }

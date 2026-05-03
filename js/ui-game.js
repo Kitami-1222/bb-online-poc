@@ -499,6 +499,16 @@ const Game = {
       else if (this.selection.targetTileId === t.id && this.selection.targetPlayerPeerId === owner.peerId) stateClass = 'targeted';
     }
 
+    // Solo Cut 候補ハイライト (自分のタイルで、その値の残り全部を持っている場合)
+    let soloEligibleClass = '';
+    if (isMine && !isCut && !this.usage.active) {
+      const elig = this._getMySoloCutEligibility();
+      if (elig) {
+        if (t.color === 'blue' && elig.blueValues.has(t.value)) soloEligibleClass = 'solo-cut-eligible';
+        else if (t.color === 'yellow' && elig.yellow) soloEligibleClass = 'solo-cut-eligible';
+      }
+    }
+
     // 情報トークン表示
     let tokenHtml = '';
     if (t.infoToken && (isRevealed || isCut)) {
@@ -515,6 +525,7 @@ const Game = {
       selectable ? 'selectable' : '',
       stateClass,
       labelClass,
+      soloEligibleClass,
     ].filter(Boolean).join(' ');
 
     return `
@@ -676,27 +687,13 @@ const Game = {
     }
   },
 
-  /** Solo Cut / Reveal Reds の代替アクションボタンを HTML 文字列で組み立て */
+  /** Reveal Reds の代替アクションボタンを HTML 文字列で組み立て
+   * (Solo Cut は対象タイル直接クリックで起動するためボタン不要) */
   _buildAlternativeActionButtons(me) {
     if (!me) return '';
     const buttons = [];
 
-    // Solo Cut 候補
-    const soloOpts = this._computeSoloCutOptionsClient(me);
-    for (const opt of soloOpts) {
-      if (opt.kind === 'blue') {
-        const typeLabel = opt.type === 'quad' ? '4 本フル' : '残り 2 本';
-        buttons.push(
-          `<button class="btn btn-solo-cut" data-kind="blue" data-value="${opt.value}" style="margin-top:6px; width:100%;">Solo Cut: 青 ${opt.value} × ${opt.count} (${typeLabel})</button>`
-        );
-      } else {
-        buttons.push(
-          `<button class="btn btn-solo-cut" data-kind="yellow" style="margin-top:6px; width:100%;">Solo Cut: 黄 × ${opt.count}</button>`
-        );
-      }
-    }
-
-    // Reveal Reds 候補
+    // Reveal Reds (赤のみ残っているとき。赤は値で指定できないのでボタン操作)
     if (this._canRevealRedsClient(me)) {
       const myUncutCount = me.stands.flatMap((s) => s.hand).filter((t) => t.state !== 'cut').length;
       buttons.push(
@@ -704,9 +701,39 @@ const Game = {
       );
     }
 
+    // Solo Cut のヒント (条件あれば文章で促す。クリック対象は手札タイル本体)
+    const soloOpts = this._computeSoloCutOptionsClient(me);
+    if (soloOpts.length > 0) {
+      const labels = soloOpts.map((o) =>
+        o.kind === 'blue'
+          ? `青 ${o.value} (${o.type === 'quad' ? '4 本フル' : '残り 2 本'})`
+          : `黄 × ${o.count}`
+      );
+      buttons.push(
+        `<div style="margin-top:8px; padding:6px 10px; border:1px dashed var(--amber); color:var(--amber); font-size:11px;">
+          ✂ Solo Cut 可能: ${labels.join(' / ')} — 該当タイル (金枠) をクリックで一発切断
+        </div>`
+      );
+    }
+
     return buttons.length > 0
       ? `<div style="margin-top:6px;">${buttons.join('')}</div>`
       : '';
+  },
+
+  /** 自分が Solo Cut 可能な値 (青) と黄フラグを返す。タイル描画毎に呼ばれるので軽い */
+  _getMySoloCutEligibility() {
+    const view = App.localView;
+    if (!view || view.phase !== 'playing') return null;
+    const isMyTurn = view.players[view.currentPlayerIdx]?.peerId === App.myPeerId;
+    if (!isMyTurn) return null;
+    const me = view.players.find((p) => p.peerId === App.myPeerId);
+    if (!me) return null;
+    const opts = this._computeSoloCutOptionsClient(me);
+    return {
+      blueValues: new Set(opts.filter((o) => o.kind === 'blue').map((o) => o.value)),
+      yellow: opts.some((o) => o.kind === 'yellow'),
+    };
   },
 
   /** クライアント視点の filtered state から Solo Cut 候補を計算 (Engine と同じロジック) */
@@ -951,6 +978,23 @@ const Game = {
     if (!currentPlayer || currentPlayer.peerId !== App.myPeerId) return;
 
     if (isMine) {
+      // Solo Cut 適用判定: タイルの値が「自分が残り全部持ってる値」なら直接 Solo Cut
+      const me = view.players.find((p) => p.peerId === App.myPeerId);
+      const tileObj = me?.stands.flatMap((s) => s.hand).find((t) => t.id === tileId);
+      const elig = this._getMySoloCutEligibility();
+      if (tileObj && elig) {
+        if (tileObj.color === 'blue' && elig.blueValues.has(tileObj.value)) {
+          App.sendAction({ type: 'ACTION_SOLO_CUT', kind: 'blue', value: tileObj.value });
+          this._resetSelection();
+          return;
+        }
+        if (tileObj.color === 'yellow' && elig.yellow) {
+          App.sendAction({ type: 'ACTION_SOLO_CUT', kind: 'yellow' });
+          this._resetSelection();
+          return;
+        }
+      }
+
       // STEP 1 (or 選び直し): 自分のタイルを設定
       if (this.selection.mineTileId === tileId) {
         // 同じタイルを再クリック → 解除
