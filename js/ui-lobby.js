@@ -8,9 +8,23 @@
    配布エディタ (Host Manual) は Phase 4
    ════════════════════════════════════════════════ */
 
+/** ミッション選択タブの定義 */
+const MISSION_TABS = [
+  { id: 'training', label: 'TRAINING', match: (m) => m.surpriseBox === 0 && m.category !== 'dev' },
+  { id: 'box1',     label: 'BOX 1',    match: (m) => m.surpriseBox === 1 },
+  { id: 'box2',     label: 'BOX 2',    match: (m) => m.surpriseBox === 2 },
+  { id: 'box3',     label: 'BOX 3',    match: (m) => m.surpriseBox === 3 },
+  { id: 'box4',     label: 'BOX 4',    match: (m) => m.surpriseBox === 4 },
+  { id: 'box5',     label: 'BOX 5',    match: (m) => m.surpriseBox === 5 },
+  { id: 'dev',      label: 'DEV',      match: (m) => m.category === 'dev' },
+];
+
 const Lobby = {
   /** 'entry' | 'room' */
   currentScreen: null,
+
+  /** 現在表示中のミッションタブ ID */
+  activeMissionTab: 'training',
 
   /* ════════════════════════════════════════════════
      エントリ画面: 名前入力 + Create / Join
@@ -131,6 +145,7 @@ const Lobby = {
 
           <div class="mission-select">
             <label class="mission-select-label">Mission Briefing</label>
+            <div class="mission-tabs" id="mission-tabs"></div>
             <div class="mission-grid" id="mission-grid"></div>
           </div>
 
@@ -142,6 +157,7 @@ const Lobby = {
     `;
 
     this.renderRoom();
+    this.renderMissionTabs();
     this.renderMissionGrid();
     this.renderStartButton();
     this.updateConnectionStatus(
@@ -178,26 +194,59 @@ const Lobby = {
     this.renderStartButton();
   },
 
-  /* ミッション選択グリッドを描画 */
+  /* ミッションタブを描画 */
+  renderMissionTabs() {
+    const tabs = $('mission-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = MISSION_TABS.map((tab) => {
+      const active = tab.id === this.activeMissionTab;
+      return `<button class="mission-tab ${active ? 'active' : ''}" data-tab="${tab.id}">${tab.label}</button>`;
+    }).join('');
+    tabs.querySelectorAll('.mission-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeMissionTab = btn.dataset.tab;
+        this.renderMissionTabs();
+        this.renderMissionGrid();
+      });
+    });
+  },
+
+  /* ミッション選択グリッドを描画 (アクティブタブで絞り込み) */
   renderMissionGrid() {
     const grid = $('mission-grid');
     if (!grid) return;
-    const missions = App.missionList || [];
-    if (missions.length === 0) {
+    const allMissions = App.missionList || [];
+    if (allMissions.length === 0) {
       grid.innerHTML = `<div style="color:var(--muted); font-size:11px;">ミッションを読み込み中…</div>`;
       return;
     }
+    const activeTab = MISSION_TABS.find((t) => t.id === this.activeMissionTab) || MISSION_TABS[0];
+    const missions = allMissions.filter(activeTab.match);
+    const playerCount = App.lobbyPlayers.length;
+
     grid.innerHTML = missions
       .map((m) => {
         const isSelected = App.selectedMissionId === m.id;
         const isImpl = m.implemented === true;
-        const disabled = !isImpl;
+        const minPlayers = m.specialRules?.minimumPlayers || 2;
+        const playerCountOK = playerCount >= minPlayers;
+        const disabled = !isImpl || !playerCountOK;
+
         const classes = ['mission-card'];
         if (isSelected) classes.push('selected');
         if (disabled) classes.push('disabled');
+
+        // バッジ
+        const badges = [];
+        if (!isImpl) badges.push(`<span class="badge-impl unimpl">未実装</span>`);
+        if (!playerCountOK) badges.push(`<span class="badge-impl warn">${minPlayers}+ 人必要</span>`);
+        if (m.hasSoundFile) badges.push(`<span class="badge-impl sound" title="サウンドミッション">🔊</span>`);
+        if (m.specialRules?.skipEquipment === false) badges.push(`<span class="badge-impl equip" title="装備使用">EQ</span>`);
+        if (m.specialRules?.skipCharacterSelect === false) badges.push(`<span class="badge-impl char" title="キャラ能力">CH</span>`);
+
         return `
           <div class="${classes.join(' ')}" data-mission="${m.id}">
-            <div class="badge-impl ${isImpl ? '' : 'unimpl'}">${isImpl ? '実装済' : '未実装'}</div>
+            <div class="badge-row">${badges.join('')}</div>
             <div class="num">M${m.id}</div>
             <div class="title">${escapeHtml(m.title || '')}</div>
             <div class="desc">${escapeHtml(m.subtitle || '')}</div>
@@ -205,6 +254,10 @@ const Lobby = {
         `;
       })
       .join('');
+
+    if (missions.length === 0) {
+      grid.innerHTML = `<div style="color:var(--muted); font-size:11px; padding:8px;">このタブにミッションはありません</div>`;
+    }
 
     // クリックイベント (ホストのみ)
     if (App.isHost) {

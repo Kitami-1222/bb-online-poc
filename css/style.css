@@ -381,19 +381,58 @@ header.topbar {
   color: var(--muted);
   line-height: 1.4;
 }
-.mission-card .badge-impl {
+.mission-card .badge-row {
   position: absolute;
   top: 4px;
   right: 4px;
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 70%;
+}
+.mission-card .badge-impl {
   font-size: 8px;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.1em;
   padding: 1px 4px;
   border: 1px solid var(--muted);
   color: var(--muted);
+  background: rgba(0,0,0,0.4);
 }
-.mission-card .badge-impl.unimpl {
-  color: var(--warn);
-  border-color: var(--warn);
+.mission-card .badge-impl.unimpl { color: var(--warn); border-color: var(--warn); }
+.mission-card .badge-impl.warn   { color: var(--warn); border-color: var(--warn); }
+.mission-card .badge-impl.sound  { color: var(--blue); border-color: var(--blue-dim); }
+.mission-card .badge-impl.equip  { color: var(--amber); border-color: var(--amber-dim); }
+.mission-card .badge-impl.char   { color: var(--yellow); border-color: var(--amber-dim); }
+
+/* ─── ミッションタブ ─── */
+.mission-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.mission-tab {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  color: var(--muted);
+  padding: 6px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.mission-tab:hover {
+  color: var(--text);
+  background: var(--bg-2);
+}
+.mission-tab.active {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: var(--bg-2);
 }
 
 /* ════════════════════════════════════════════════════════
