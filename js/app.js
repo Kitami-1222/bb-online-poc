@@ -63,8 +63,15 @@ const App = {
     Net.onMessage('ABORT', (msg) => this.handleAbort(msg));
 
     // クライアント → ホスト方向のアクション (ホストが受信)
-    Net.onMessage('INITIAL_HINT', (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
-    Net.onMessage('ACTION_DUAL_CUT', (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    // Engine.handleClientMessage に集約。Phase 3 で追加した ACTION_SOLO_CUT 等の
+    // 登録漏れがあると、クライアントから送ったメッセージがホスト側で握り潰されるので
+    // 全種ここで明示登録する
+    Net.onMessage('INITIAL_HINT',           (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('ACTION_DUAL_CUT',        (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('ACTION_SOLO_CUT',        (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('ACTION_REVEAL_REDS',     (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('USE_EQUIPMENT',          (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
+    Net.onMessage('USE_CHARACTER_ABILITY',  (msg, senderPeerId) => Engine.handleClientMessage(msg, senderPeerId));
 
     // ミッションデータをロード (バックグラウンドで)
     MissionLoader.loadAll().then((missions) => {
