@@ -366,6 +366,9 @@ const Game = {
     const tags = [];
     if (isMine) tags.push(`<span class="tag you">YOU</span>`);
     if (player.isCaptain) tags.push(`<span class="tag captain">CAPTAIN</span>`);
+    if (player.connectionState === 'disconnected') {
+      tags.push(`<span class="tag disconnected">🔌 OFFLINE</span>`);
+    }
     // キャラクター能力タグ (自分の未使用能力はクリッカブル)
     if (player.characterId && view.characters) {
       const c = view.characters.find((x) => x.id === player.characterId);

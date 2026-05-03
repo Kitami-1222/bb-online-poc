@@ -855,6 +855,13 @@ header.topbar {
   outline: 2px solid var(--warn);
   background: rgba(255, 56, 56, 0.06);
 }
+
+/* 切断中プレイヤーのタグ */
+.tag.disconnected {
+  color: var(--warn) !important;
+  border-color: var(--warn) !important;
+  animation: pulse-tag 1s ease-in-out infinite;
+}
 .tile.selectable {
   cursor: pointer;
 }

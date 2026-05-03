@@ -14,6 +14,10 @@ const ROOM_ID_PREFIX = 'bb-';
 // Room ID 衝突時のリトライ上限
 const ROOM_ID_RETRY_MAX = 5;
 
+// ハートビート設定 (SPEC §4.5)
+const HEARTBEAT_INTERVAL_MS = 5000;       // 5 秒に 1 回 PING 送信
+const HEARTBEAT_MISS_THRESHOLD = 3;        // 連続 3 回未応答で切断扱い
+
 class NetworkManager {
   constructor() {
     /** PeerJS の Peer インスタンス */
@@ -178,14 +182,27 @@ class NetworkManager {
 
   _setupConnHandlers(conn, isHostConn) {
     conn.on('data', (msg) => {
-      console.debug('[Net] recv:', msg && msg.type, msg);
+      // PING/PONG はアプリ層に渡さずネット層で処理
+      if (msg && msg.type === 'PING') {
+        try { conn.send({ type: 'PONG' }); } catch (e) { /* ignore */ }
+        return;
+      }
+      if (msg && msg.type === 'PONG') {
+        // ホスト側: miss カウントリセット
+        if (!isHostConn) {
+          const entry = this.connections.get(conn.peer);
+          if (entry) entry.missCount = 0;
+        }
+        return;
+      }
+
+      console.debug('[Net] recv:', msg && msg.type);
       if (!msg || !msg.type) {
         console.warn('[Net] message without type:', msg);
         return;
       }
       const handler = this.messageHandlers.get(msg.type);
       if (handler) {
-        // ホスト視点では送信元が必要、クライアント視点では常にホスト発
         const senderPeerId = isHostConn ? null : conn.peer;
         try {
           handler(msg, senderPeerId);
@@ -199,13 +216,12 @@ class NetworkManager {
 
     conn.on('close', () => {
       console.info('[Net] Connection closed:', conn.peer);
+      this._stopHeartbeat(conn.peer);
       if (isHostConn) {
-        // クライアント側: ホストとの接続が切れた
         this.hostConn = null;
         this._setStatus('offline', 'DISCONNECTED');
         this._emit('host-disconnect');
       } else {
-        // ホスト側: クライアントが切断
         this.connections.delete(conn.peer);
         this._emit('peer-disconnect', conn.peer);
       }
@@ -214,6 +230,44 @@ class NetworkManager {
     conn.on('error', (err) => {
       console.warn('[Net] Conn error from', conn.peer, err);
     });
+
+    // ハートビート開始 (ホスト側のみがアクティブに送信)
+    if (!isHostConn) {
+      this._startHeartbeat(conn);
+    }
+  }
+
+  /* ─── ハートビート (ホスト側のみ送信) ─── */
+  _startHeartbeat(conn) {
+    const entry = this.connections.get(conn.peer);
+    if (!entry) return;
+    entry.missCount = 0;
+    entry.heartbeatTimer = setInterval(() => {
+      const e = this.connections.get(conn.peer);
+      if (!e) return;
+      e.missCount = (e.missCount || 0) + 1;
+      if (e.missCount > HEARTBEAT_MISS_THRESHOLD) {
+        console.warn('[Net] Heartbeat timeout for', conn.peer, '(missCount=', e.missCount, ')');
+        this._stopHeartbeat(conn.peer);
+        try { conn.close(); } catch (err) { /* ignore */ }
+        this.connections.delete(conn.peer);
+        this._emit('peer-disconnect', conn.peer);
+        return;
+      }
+      try {
+        conn.send({ type: 'PING' });
+      } catch (err) {
+        console.warn('[Net] heartbeat PING failed:', err);
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  _stopHeartbeat(peerId) {
+    const entry = this.connections.get(peerId);
+    if (entry && entry.heartbeatTimer) {
+      clearInterval(entry.heartbeatTimer);
+      entry.heartbeatTimer = null;
+    }
   }
 
   /* ─── 送信系 ─── */

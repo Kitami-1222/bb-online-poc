@@ -10,6 +10,9 @@
 const MAX_PLAYERS = 5;
 const MIN_PLAYERS = 2;
 
+// 切断後の席ホールド時間 (SPEC §4.5)
+const DISCONNECT_HOLD_MS = 60 * 1000;
+
 const App = {
   /* ─── 自分の情報 ─── */
   myClientId: null,
@@ -30,6 +33,9 @@ const App = {
   localView: null,
   /** 現在のミッションデータ (GAME_START から保持) */
   currentMission: null,
+
+  /** 切断ホールド中の clientId → タイムアウトハンドル (ホストのみ) */
+  disconnectTimers: new Map(),
 
   /* ════════════════════════════════════════════════
      起動
@@ -119,19 +125,39 @@ const App = {
   handlePeerDisconnected(peerId) {
     if (!this.isHost) return;
     console.info('[App] peer disconnected:', peerId);
-    // [要確認] Phase 1: シンプルにロビーから除外。Phase 3 で再接続待機 (60 秒ホールド)
+
+    if (Engine.state) {
+      // ── ゲーム中 ── 60 秒ホールド (SPEC §4.5)
+      const player = Engine.state.players.find((p) => p.peerId === peerId);
+      if (player) {
+        player.connectionState = 'disconnected';
+        player.disconnectedAt = Date.now();
+        Engine._addLog('system', `🔌 ${player.name} が切断 (60 秒以内に再接続を待機)`);
+        Engine._broadcastState();
+
+        const timer = setTimeout(() => {
+          // 60 秒経過時、まだ disconnected ならゲーム中断
+          const stillDisconnected = Engine.state?.players.find(
+            (p) => p.clientId === player.clientId && p.connectionState === 'disconnected'
+          );
+          if (stillDisconnected) {
+            Net.broadcast({ type: 'ABORT', reason: `${player.name} が再接続しませんでした (60 秒経過)` });
+            Engine.reset();
+            this.localView = null;
+            this.currentMission = null;
+            Lobby.showRoom();
+          }
+          this.disconnectTimers.delete(player.clientId);
+        }, DISCONNECT_HOLD_MS);
+        this.disconnectTimers.set(player.clientId, timer);
+      }
+      return;
+    }
+
+    // ── ロビー中 ── そのまま除外
     const before = this.lobbyPlayers.length;
     this.lobbyPlayers = this.lobbyPlayers.filter((p) => p.peerId !== peerId);
     if (this.lobbyPlayers.length !== before) {
-      // ゲーム中に切断された場合
-      if (Engine.state) {
-        // [要確認] Phase 3 で再接続待機実装。Phase 2 ではゲーム強制終了
-        Net.broadcast({ type: 'ABORT', reason: 'プレイヤーが切断されました' });
-        Engine.reset();
-        this.localView = null;
-        this.currentMission = null;
-        Lobby.showRoom();
-      }
       this.broadcastLobbyState();
       Lobby.renderRoom();
     }
@@ -143,13 +169,49 @@ const App = {
 
     const name = (msg.name || '').trim().slice(0, 12) || 'Operative';
 
-    if (this.lobbyPlayers.length >= MAX_PLAYERS) {
-      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: `ルームが満員です (最大 ${MAX_PLAYERS} 名)` });
+    // ── ゲーム中の再接続要求 ──
+    if (Engine.state) {
+      const dcPlayer = Engine.state.players.find(
+        (p) => p.clientId === msg.clientId && p.connectionState === 'disconnected'
+      );
+      if (dcPlayer) {
+        // 席引継ぎ: peerId を新しいものに差し替え + ステータス復帰
+        console.info('[App] reconnect accepted for', msg.clientId, '→', senderPeerId);
+        const oldPeerId = dcPlayer.peerId;
+        dcPlayer.peerId = senderPeerId;
+        dcPlayer.connectionState = 'online';
+        dcPlayer.disconnectedAt = null;
+        // 切断タイマー解除
+        const timer = this.disconnectTimers.get(msg.clientId);
+        if (timer) {
+          clearTimeout(timer);
+          this.disconnectTimers.delete(msg.clientId);
+        }
+        // initialHintOrder の peerId も差し替え (現在のヒント順)
+        if (Engine.state.initialHintOrder) {
+          Engine.state.initialHintOrder = Engine.state.initialHintOrder.map(
+            (pid) => pid === oldPeerId ? senderPeerId : pid
+          );
+        }
+        if (Engine.state.captainPeerId === oldPeerId) {
+          Engine.state.captainPeerId = senderPeerId;
+        }
+        Engine._addLog('system', `🔌 ${dcPlayer.name} が再接続`);
+        // GAME_START を再接続者に送って画面復元
+        const filtered = Engine.filterStateForViewer(Engine.state, senderPeerId);
+        Net.send(senderPeerId, { type: 'GAME_START', state: filtered, mission: Engine.mission });
+        // 他全員には STATE_UPDATE
+        Engine._broadcastState();
+        return;
+      }
+      // ゲーム中で再接続対象でもない → 拒否
+      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: 'ゲーム進行中です (再接続対象でもありません)' });
       return;
     }
-    if (Engine.state) {
-      // [要確認] Phase 3 で clientId 一致なら再接続を許可する
-      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: 'ゲーム進行中です' });
+
+    // ── ロビー中の新規参加 ──
+    if (this.lobbyPlayers.length >= MAX_PLAYERS) {
+      Net.send(senderPeerId, { type: 'JOIN_REJECTED', reason: `ルームが満員です (最大 ${MAX_PLAYERS} 名)` });
       return;
     }
     const dup = this.lobbyPlayers.find((p) => p.clientId === msg.clientId);
