@@ -30,8 +30,8 @@
       },
 
       "specialRules": {
-        "canSoloCutQuad": false,
-        "canSoloCutRemaining2": false,
+        "canSoloCutQuad": true,
+        "canSoloCutRemaining2": true,
         "canRevealReds": false,
         "skipCharacterSelect": true,
         "skipEquipment": true,
@@ -43,7 +43,8 @@
       "_notes": [
         "[要確認] タイル構成 (青 1〜5 各 4 枚 = 20 枚) は SPEC §5.3.2「縮小した青のみ」からの推測値",
         "[要確認] dialMaxByPlayerCount=6 は SPEC §2.4.2 で [要確認] 扱い、チュートリアル想定で甘め",
-        "[要確認] 訓練ミッションでは Solo Cut / Reveal Reds / 装備 / キャラ / マーカーを全て無効化"
+        "[Phase 3 更新] Solo Cut は有効化 (4 本フル / 残り 2 本どちらも)。これがないと均等配布で詰みが発生",
+        "[要確認] 装備・キャラ・マーカー・赤公開は Mission 1 では使わない設定 (公式の段階的導入に沿う)"
       ]
     },
     {
