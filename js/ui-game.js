@@ -44,6 +44,10 @@ const Game = {
 
   /** 直近 render 時点で cut だったタイル ID の Set (差分から「今回新たに cut」を検出) */
   previousCutTileIds: new Set(),
+  /** 直近 render 時点で unlocked だった装備 ID の Set */
+  previousUnlockedEquipmentIds: new Set(),
+  /** 直近 render 時点で確定済みだった青の値 */
+  previousCertifiedValues: new Set(),
 
   /* ════════════════════════════════════════════════
      公開 API
@@ -55,7 +59,9 @@ const Game = {
     this._resetSelection();
     this._resetUsage();
     this.resultShown = false;
-    this.previousCutTileIds = new Set(); // 新ゲームで差分検出をリセット
+    this.previousCutTileIds = new Set();
+    this.previousUnlockedEquipmentIds = new Set();
+    this.previousCertifiedValues = new Set();
     this._renderShell();
     this.render();
   },
@@ -63,24 +69,45 @@ const Game = {
   /** STATE_UPDATE 受信時の再描画 */
   render() {
     if (!App.localView) return;
-    // render 前に「前回からの差分: 今回新たに cut になったタイル ID」を計算
+    // render 前に「前回からの差分」を計算 (cut / 装備解禁 / 確定トークン化)
     const newlyCut = this._detectNewlyCutTiles();
+    const newlyUnlockedEq = this._detectNewlyUnlockedEquipment();
+    const newlyCertified = this._detectNewlyCertified();
+
     this._renderEquipmentBar();
     this._renderConsole();
     this._renderStands();
     this._renderActionArea();
     this._renderLog();
-    // DOM 描画後に新規 cut タイルへ緑フラッシュを付与
-    if (newlyCut.size > 0) {
-      requestAnimationFrame(() => {
-        for (const id of newlyCut) {
-          const el = document.querySelector(`.tile[data-tile-id="${id}"]`);
-          if (!el) continue;
-          el.classList.add('flash-cut-success');
-          setTimeout(() => el.classList.remove('flash-cut-success'), 900);
-        }
+
+    // DOM 描画後にアニメーションクラス付与
+    requestAnimationFrame(() => {
+      // 切断成功フラッシュ
+      for (const id of newlyCut) {
+        const el = document.querySelector(`.tile[data-tile-id="${id}"]`);
+        if (!el) continue;
+        el.classList.add('flash-cut-success');
+        setTimeout(() => el.classList.remove('flash-cut-success'), 900);
+      }
+      // 装備解禁フラッシュ
+      for (const id of newlyUnlockedEq) {
+        const el = document.querySelector(`.equipment-card[data-equipment-id="${id}"]`);
+        if (!el) continue;
+        el.classList.add('flash-unlock');
+        setTimeout(() => el.classList.remove('flash-unlock'), 1400);
+      }
+      // 確定トークン化パルス
+      const cells = document.querySelectorAll('.validation-grid .v-cell');
+      const blueValues = App.localView.blueValuesUsed || [];
+      newlyCertified.forEach((v) => {
+        const idx = blueValues.indexOf(v);
+        if (idx < 0) return;
+        const cell = cells[idx];
+        if (!cell) return;
+        cell.classList.add('flash-certify');
+        setTimeout(() => cell.classList.remove('flash-certify'), 1200);
       });
-    }
+    });
   },
 
   /** 直近 render の cut 集合と現在の cut 集合の差分 */
@@ -100,6 +127,38 @@ const Game = {
       if (!this.previousCutTileIds.has(id)) newly.add(id);
     }
     this.previousCutTileIds = currentCut;
+    return newly;
+  },
+
+  /** 装備解禁の差分検出 */
+  _detectNewlyUnlockedEquipment() {
+    const view = App.localView;
+    if (!view) return new Set();
+    const currentUnlocked = new Set();
+    for (const slot of view.equipmentSlots || []) {
+      if (slot.unlocked) currentUnlocked.add(slot.equipmentId);
+    }
+    const newly = new Set();
+    for (const id of currentUnlocked) {
+      if (!this.previousUnlockedEquipmentIds.has(id)) newly.add(id);
+    }
+    this.previousUnlockedEquipmentIds = currentUnlocked;
+    return newly;
+  },
+
+  /** 確定トークン化の差分検出 */
+  _detectNewlyCertified() {
+    const view = App.localView;
+    if (!view) return new Set();
+    const currentCertified = new Set();
+    for (const [v, certified] of Object.entries(view.certifiedNumbers || {})) {
+      if (certified) currentCertified.add(Number(v));
+    }
+    const newly = new Set();
+    for (const v of currentCertified) {
+      if (!this.previousCertifiedValues.has(v)) newly.add(v);
+    }
+    this.previousCertifiedValues = currentCertified;
     return newly;
   },
 
