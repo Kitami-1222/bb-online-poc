@@ -815,6 +815,10 @@ header.topbar {
   border-color: var(--amber-dim);
   background: rgba(245, 212, 66, 0.08);
 }
+/* 半端値 (1.5, 4.1 等) は文字数が多いのでフォントを縮小 */
+.tile.tile-label-small {
+  font-size: 14px;
+}
 .tile.selectable {
   cursor: pointer;
 }

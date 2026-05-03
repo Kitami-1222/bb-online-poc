@@ -411,20 +411,24 @@ const Game = {
     // 自分のタイルは state='hidden' でも値を表示する (SPEC §7.3 表)
     const isMasked = t.color === 'unknown';
 
-    // 表示ラベルとクラス
+    // 表示ラベルとクラス。半端値が分かる場合 (= 自分のタイル or 公開済み)
+    // は数値をそのまま表示。値が null なら色文字 (R / Y) にフォールバック
     let label = '';
     let colorClass = '';
+    let labelClass = '';
     if (isMasked) {
       colorClass = 'hidden';
     } else if (t.color === 'blue') {
       label = String(t.value);
       colorClass = 'blue';
     } else if (t.color === 'red') {
-      label = 'R';
       colorClass = 'red';
+      label = (t.value != null) ? String(t.value) : 'R';
+      if (label.includes('.')) labelClass = 'tile-label-small';
     } else if (t.color === 'yellow') {
-      label = 'Y';
       colorClass = 'yellow';
+      label = (t.value != null) ? String(t.value) : 'Y';
+      if (label.includes('.')) labelClass = 'tile-label-small';
     } else {
       label = '?';
       colorClass = 'hidden';
@@ -453,6 +457,7 @@ const Game = {
       isRevealed ? 'revealed' : '',
       selectable ? 'selectable' : '',
       stateClass,
+      labelClass,
     ].filter(Boolean).join(' ');
 
     return `
