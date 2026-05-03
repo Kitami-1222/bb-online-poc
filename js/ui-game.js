@@ -345,7 +345,7 @@ const Game = {
     document.querySelectorAll('.stand[data-radar-target]').forEach((el) => {
       el.addEventListener('click', () => {
         this.usage.targetPlayerPeerId = el.dataset.radarTarget;
-        this._renderActionArea();
+        this.render();
       });
     });
   },
@@ -935,16 +935,14 @@ const Game = {
       if (u.kind === 'detector' || u.kind === 'character_dd' || u.kind === 'walkie') {
         const idx = u.selectedTiles.findIndex((s) => s.tileId === tileId);
         if (idx >= 0) {
-          // 解除
           u.selectedTiles.splice(idx, 1);
         } else {
-          // 追加 (上限チェックは _isTileSelectable で済み)
           const tilePos = parseInt(el.dataset.position || '0', 10);
           u.selectedTiles.push({ ownerPeerId: ownerId, tileId, position: tilePos });
         }
-        this._renderActionArea();
-        // タイルのハイライトも更新したいので render
-        this._renderStands();
+        // render() で _renderStands → _renderActionArea の順で再描画するので
+        // 使用パネルが my-area の innerHTML 上書きで消える事故を防げる
+        this.render();
       }
       return;
     }
@@ -1241,7 +1239,9 @@ const Game = {
       });
     }
     this._resetUsage();
-    // 状態は STATE_UPDATE で更新される
+    // 使用パネルを消すための再描画 (sendAction 内で render は走るが、その時点では
+    // usage.active がまだ true なのでパネルが残る。reset 後に明示的に再描画)
+    if (App.localView) this.render();
   },
 
   /* ════════════════════════════════════════════════
