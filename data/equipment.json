@@ -1,3 +1,148 @@
 {
-  "equipment": []
+  "equipment": [
+    {
+      "id": "standard_detector",
+      "unlockNumber": 1,
+      "name": "STANDARD DETECTOR",
+      "nameJa": "フツーノ探知機",
+      "description": "隣接 2 本のうち 1 本が宣言値であれば成功。「YELLOW」宣言は不可。",
+      "effect": {
+        "hookKey": "standard_detector",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "walkie_talkies",
+      "unlockNumber": 2,
+      "name": "WALKIE-TALKIES",
+      "nameJa": "イレカエシーバー",
+      "description": "未切断のコード 2 本を任意に交換 (情報トークンも一緒に移動)。値の指示等の通信は不可。",
+      "effect": {
+        "hookKey": "walkie_talkies",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "triple_detector",
+      "unlockNumber": 3,
+      "name": "TRIPLE DETECTOR",
+      "nameJa": "ミッツケル探知機",
+      "description": "1 スタンド内で 3 枚を指定し 1 値を宣言。1 枚でも一致で成功。「YELLOW」宣言不可。",
+      "effect": {
+        "hookKey": "triple_detector",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "equipment_4",
+      "unlockNumber": 4,
+      "name": "EQUIPMENT 4",
+      "nameJa": "[要確認] 装備 4",
+      "description": "[要確認] 公式の効果不明。スタブ (使用しても効果なし、ログのみ)。",
+      "effect": {
+        "hookKey": "stub_4",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "super_detector",
+      "unlockNumber": 5,
+      "name": "SUPER DETECTOR",
+      "nameJa": "スーパー探知機",
+      "description": "複数枚 (推奨 4 枚) を指定し 1 値を宣言。1 枚一致で成功。「YELLOW」宣言不可。",
+      "effect": {
+        "hookKey": "super_detector",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "equipment_6",
+      "unlockNumber": 6,
+      "name": "EQUIPMENT 6",
+      "nameJa": "[要確認] 装備 6",
+      "description": "[要確認] 公式の効果不明。スタブ。",
+      "effect": {
+        "hookKey": "stub_6",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "equipment_7",
+      "unlockNumber": 7,
+      "name": "EQUIPMENT 7",
+      "nameJa": "[要確認] 装備 7",
+      "description": "[要確認] 公式の効果不明。スタブ。",
+      "effect": {
+        "hookKey": "stub_7",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "general_radar",
+      "unlockNumber": 8,
+      "name": "GENERAL RADAR",
+      "nameJa": "なんでもレーダー",
+      "description": "プレイヤーが指定した値のコードを所持しているか「はい / いいえ」のみで回答。位置・枚数は明かさない。赤・黄は値を持たないので「いいえ」。",
+      "effect": {
+        "hookKey": "general_radar",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "stabilizer",
+      "unlockNumber": 9,
+      "name": "STABILIZER",
+      "nameJa": "万能氷",
+      "description": "赤を誤指定しても情報トークンを置かない救済装備 (パッシブ)。",
+      "effect": {
+        "hookKey": "stabilizer",
+        "timing": "passive",
+        "consumable": true
+      }
+    },
+    {
+      "id": "x_or_y_ray",
+      "unlockNumber": 10,
+      "name": "X OR Y RAY",
+      "nameJa": "ドッチカアタ・レイ",
+      "description": "Dual Cut の宣言で 2 値を宣言可能。どちらかに一致で成功。Detector 系装備と組み合わせ可。",
+      "effect": {
+        "hookKey": "x_or_y_ray",
+        "timing": "before_dual_cut",
+        "consumable": true
+      }
+    },
+    {
+      "id": "grapple",
+      "unlockNumber": 11,
+      "name": "GRAPPLE",
+      "nameJa": "ヒッカケフック",
+      "description": "[ハウスルール対象] 2 スタンド保持の対象は配置先スタンドを選べる。本実装は全員 1 スタンドのため事実上無効化、消費のみ。",
+      "effect": {
+        "hookKey": "grapple",
+        "timing": "anytime",
+        "consumable": true
+      }
+    },
+    {
+      "id": "equipment_12",
+      "unlockNumber": 12,
+      "name": "EQUIPMENT 12",
+      "nameJa": "[要確認] 装備 12",
+      "description": "[要確認] 公式の効果不明。スタブ。",
+      "effect": {
+        "hookKey": "stub_12",
+        "timing": "anytime",
+        "consumable": true
+      }
+    }
+  ]
 }

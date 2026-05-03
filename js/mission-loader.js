@@ -12,12 +12,15 @@
 const MissionLoader = {
   /** id → mission のキャッシュ */
   _cache: null,
+  /** characters / equipment のキャッシュ */
+  _charactersCache: null,
+  _equipmentCache: null,
 
   /** 全件ロード (初回のみ fetch、以降キャッシュ) */
   async loadAll() {
     if (this._cache) return this._cache;
     try {
-      const res = await fetch('data/missions.json');
+      const res = await fetch('data/missions.json?_t=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       const missions = Array.isArray(json.missions) ? json.missions : [];
@@ -46,6 +49,42 @@ const MissionLoader = {
   async getMission(id) {
     const all = await this.loadAll();
     return all.find((m) => m.id === id) || null;
+  },
+
+  /** キャラクター 5 種を全件取得 */
+  async loadCharacters() {
+    if (this._charactersCache) return this._charactersCache;
+    try {
+      const res = await fetch('data/characters.json?_t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const chars = Array.isArray(json.characters) ? json.characters : [];
+      this._charactersCache = chars;
+      console.info('[MissionLoader] loaded', chars.length, 'characters');
+      return chars;
+    } catch (e) {
+      console.error('[MissionLoader] characters load failed:', e);
+      this._charactersCache = [];
+      return [];
+    }
+  },
+
+  /** 装備 12 種を全件取得 */
+  async loadEquipment() {
+    if (this._equipmentCache) return this._equipmentCache;
+    try {
+      const res = await fetch('data/equipment.json?_t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const eq = Array.isArray(json.equipment) ? json.equipment : [];
+      this._equipmentCache = eq;
+      console.info('[MissionLoader] loaded', eq.length, 'equipment');
+      return eq;
+    } catch (e) {
+      console.error('[MissionLoader] equipment load failed:', e);
+      this._equipmentCache = [];
+      return [];
+    }
   },
 
   /**

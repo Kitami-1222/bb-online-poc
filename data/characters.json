@@ -1,3 +1,59 @@
 {
-  "characters": []
+  "characters": [
+    {
+      "id": "captain",
+      "name": "CAPTAIN",
+      "description": "隊長専用カード。最初の手番、初期ヒントの順序起点。能動的な能力は持たない。",
+      "isCaptainCard": true,
+      "ability": {
+        "trigger": "passive",
+        "hookKey": "captain_passive",
+        "description": "隊長権限のみ"
+      }
+    },
+    {
+      "id": "double_detector",
+      "name": "DOUBLE DETECTOR",
+      "description": "1 ミッション 1 回。Dual Cut で同一スタンド (= 自分の手札) から 2 枚を指定し 1 値を宣言。1 枚一致で切断 / 2 枚一致で 1 枚選んで切断 / 0 枚一致でダイヤル+1。指定の 1 枚が赤で値不一致なら爆発せず情報トークンを「赤でない方」の前に配置 (消去法ヒント)。",
+      "isCaptainCard": false,
+      "ability": {
+        "trigger": "manual",
+        "hookKey": "double_detector",
+        "description": "2 枚を 1 値で宣言する Dual Cut 拡張"
+      }
+    },
+    {
+      "id": "operative_alpha",
+      "name": "OPERATIVE α",
+      "description": "[要確認] 公式の能力詳細不明。スタブ実装 (使用しても効果なし、ログのみ)。",
+      "isCaptainCard": false,
+      "ability": {
+        "trigger": "manual",
+        "hookKey": "stub_alpha",
+        "description": "[要確認] 効果不明"
+      }
+    },
+    {
+      "id": "operative_beta",
+      "name": "OPERATIVE β",
+      "description": "[要確認] 公式の能力詳細不明。スタブ実装。",
+      "isCaptainCard": false,
+      "ability": {
+        "trigger": "manual",
+        "hookKey": "stub_beta",
+        "description": "[要確認] 効果不明"
+      }
+    },
+    {
+      "id": "operative_gamma",
+      "name": "OPERATIVE γ",
+      "description": "[要確認] 公式の能力詳細不明。スタブ実装。",
+      "isCaptainCard": false,
+      "ability": {
+        "trigger": "manual",
+        "hookKey": "stub_gamma",
+        "description": "[要確認] 効果不明"
+      }
+    }
+  ]
 }
