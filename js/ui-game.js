@@ -42,6 +42,9 @@ const Game = {
   /** 結果モーダルが既に表示中か */
   resultShown: false,
 
+  /** 直近 render 時点で cut だったタイル ID の Set (差分から「今回新たに cut」を検出) */
+  previousCutTileIds: new Set(),
+
   /* ════════════════════════════════════════════════
      公開 API
      ════════════════════════════════════════════════ */
@@ -50,7 +53,9 @@ const Game = {
   show(mission) {
     this.mission = mission;
     this._resetSelection();
+    this._resetUsage();
     this.resultShown = false;
+    this.previousCutTileIds = new Set(); // 新ゲームで差分検出をリセット
     this._renderShell();
     this.render();
   },
@@ -58,11 +63,44 @@ const Game = {
   /** STATE_UPDATE 受信時の再描画 */
   render() {
     if (!App.localView) return;
+    // render 前に「前回からの差分: 今回新たに cut になったタイル ID」を計算
+    const newlyCut = this._detectNewlyCutTiles();
     this._renderEquipmentBar();
     this._renderConsole();
     this._renderStands();
     this._renderActionArea();
     this._renderLog();
+    // DOM 描画後に新規 cut タイルへ緑フラッシュを付与
+    if (newlyCut.size > 0) {
+      requestAnimationFrame(() => {
+        for (const id of newlyCut) {
+          const el = document.querySelector(`.tile[data-tile-id="${id}"]`);
+          if (!el) continue;
+          el.classList.add('flash-cut-success');
+          setTimeout(() => el.classList.remove('flash-cut-success'), 900);
+        }
+      });
+    }
+  },
+
+  /** 直近 render の cut 集合と現在の cut 集合の差分 */
+  _detectNewlyCutTiles() {
+    const view = App.localView;
+    if (!view) return new Set();
+    const currentCut = new Set();
+    for (const p of view.players) {
+      for (const s of p.stands) {
+        for (const t of s.hand) {
+          if (t.state === 'cut') currentCut.add(t.id);
+        }
+      }
+    }
+    const newly = new Set();
+    for (const id of currentCut) {
+      if (!this.previousCutTileIds.has(id)) newly.add(id);
+    }
+    this.previousCutTileIds = currentCut;
+    return newly;
   },
 
   /** GAME_RESULT 受信時 */
@@ -70,7 +108,25 @@ const Game = {
     if (this.resultShown) return;
     this.resultShown = true;
     this.render(); // 最終状態を反映
-    this._showResultModal(result, message);
+    if (result === 'lose') {
+      // 全画面赤フラッシュ + シェイク → モーダル
+      this._playExplosion(() => this._showResultModal(result, message));
+    } else {
+      this._showResultModal(result, message);
+    }
+  },
+
+  _playExplosion(onComplete) {
+    const overlay = document.createElement('div');
+    overlay.className = 'explosion-overlay';
+    document.body.appendChild(overlay);
+    const root = $('app');
+    if (root) root.classList.add('app-shake');
+    setTimeout(() => {
+      overlay.remove();
+      if (root) root.classList.remove('app-shake');
+      onComplete();
+    }, 900);
   },
 
   /* ════════════════════════════════════════════════

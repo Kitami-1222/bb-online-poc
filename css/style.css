@@ -863,6 +863,51 @@ header.topbar {
   animation: pulse-tag 1s ease-in-out infinite;
 }
 
+/* ─── 切断成功時の緑フラッシュ (Dual / Solo Cut で新たに cut になったタイル) ─── */
+.tile.flash-cut-success {
+  animation: flash-cut-success 0.9s ease-out;
+}
+@keyframes flash-cut-success {
+  0% {
+    border-color: var(--safe);
+    box-shadow: 0 0 0 3px var(--safe), 0 0 24px var(--safe-glow);
+    transform: translateY(-6px) scale(1.08);
+  }
+  60% {
+    border-color: var(--safe);
+    box-shadow: 0 0 0 2px var(--safe), 0 0 12px var(--safe-glow);
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ─── 赤切断 / ダイヤル MAX 到達時の爆発エフェクト ─── */
+.explosion-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--warn);
+  pointer-events: none;
+  z-index: 90;
+  animation: explosion-flash 0.9s ease-out forwards;
+}
+@keyframes explosion-flash {
+  0%   { opacity: 0; }
+  10%  { opacity: 0.85; }
+  40%  { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+.app-shake {
+  animation: shake 0.7s cubic-bezier(.36,.07,.19,.97) both;
+}
+@keyframes shake {
+  10%, 90% { transform: translateX(-3px); }
+  20%, 80% { transform: translateX(6px); }
+  30%, 50%, 70% { transform: translateX(-12px); }
+  40%, 60% { transform: translateX(12px); }
+}
+
 /* Solo Cut 候補タイル: 金色グロー + 「click で一発切断」を視覚で示す */
 .tile.solo-cut-eligible {
   border-color: var(--amber) !important;
