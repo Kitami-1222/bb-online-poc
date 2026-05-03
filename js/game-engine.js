@@ -32,6 +32,10 @@ const Engine = {
     }
     this.mission = mission;
 
+    // キャラクター・装備データもロード (キャッシュ済みなら即返る)
+    const allCharacters = await MissionLoader.loadCharacters();
+    const allEquipment = await MissionLoader.loadEquipment();
+
     const playerCount = lobbyPlayers.length;
     if (playerCount < 2 || playerCount > 5) {
       console.error('[Engine] invalid player count:', playerCount);
@@ -45,8 +49,7 @@ const Engine = {
       return false;
     }
 
-    // ─── Step 2: 隊長決定 + キャラクター選択フェーズ ───
-    // Phase 2: キャラ選択は skip。隊長はデフォルトで先頭 (= ホスト)
+    // ─── Step 2: 隊長決定 + キャラクター割り当て (ランダム配分) ───
     const captainIdx = captainPeerId
       ? lobbyPlayers.findIndex((p) => p.peerId === captainPeerId)
       : 0;
@@ -66,6 +69,20 @@ const Engine = {
 
     // プレイヤー構築 (隊長を seat 0 に並べ替え)
     const orderedPlayers = this._reorderForCaptain(lobbyPlayers, safeCaptainIdx);
+
+    // キャラクターをランダム配分: 隊長 = Captain 固定、他は残り 4 種から N-1 名分シャッフル
+    const skipCharacters = mission.specialRules?.skipCharacterSelect === true;
+    let characterAssignments = orderedPlayers.map(() => null);
+    if (!skipCharacters && allCharacters.length > 0) {
+      const captainChar = allCharacters.find((c) => c.isCaptainCard);
+      const otherChars = allCharacters.filter((c) => !c.isCaptainCard);
+      const shuffled = this._sampleN(otherChars, otherChars.length); // シャッフル
+      characterAssignments[0] = captainChar ? captainChar.id : null;
+      for (let i = 1; i < orderedPlayers.length && i - 1 < shuffled.length; i++) {
+        characterAssignments[i] = shuffled[i - 1].id;
+      }
+    }
+
     const players = orderedPlayers.map((p, seat) => {
       const isCaptain = seat === 0;
       const standCount = isCaptain ? standCounts.captain : standCounts.other;
@@ -75,11 +92,12 @@ const Engine = {
         name: p.name,
         seat,
         isCaptain,
-        characterId: null, // [要確認] Phase 3 でキャラ実装
+        characterId: characterAssignments[seat],
         standCount,
         stands: this._buildEmptyStands(p.peerId, standCount),
         connectionState: 'online',
         hasGivenInitialHint: false,
+        characterUsed: false, // 1 ミッション 1 回のキャラ能力消費フラグ
       };
     });
 
@@ -113,6 +131,29 @@ const Engine = {
       ? { red: [], yellow: [], questionMarkers: [] }
       : this._collectMarkers(players);
 
+    // 装備スロット: skipEquipment でなければ playerCount 種をランダム抽選
+    const skipEquipment = mission.specialRules?.skipEquipment === true;
+    const fixedEquipmentIds = mission.specialRules?.fixedEquipmentIds;
+    let equipmentSlots = [];
+    let equipmentList = []; // クライアント送信用にデータ同梱
+    if (!skipEquipment && allEquipment.length > 0) {
+      let selected;
+      if (Array.isArray(fixedEquipmentIds) && fixedEquipmentIds.length > 0) {
+        selected = fixedEquipmentIds.map((id) => allEquipment.find((e) => e.id === id)).filter(Boolean);
+      } else {
+        selected = this._sampleN(allEquipment, Math.min(playerCount, allEquipment.length));
+      }
+      // unlockNumber 昇順でソート (UI で並びを安定化)
+      selected.sort((a, b) => a.unlockNumber - b.unlockNumber);
+      equipmentSlots = selected.map((eq) => ({
+        equipmentId: eq.id,
+        unlockNumber: eq.unlockNumber,
+        unlocked: false,
+        used: false,
+      }));
+      equipmentList = selected;
+    }
+
     // ─── Step 9: 初期ヒントフェーズへ移行 ───
     this.state = {
       phase: 'initial_hints',
@@ -137,7 +178,10 @@ const Engine = {
       cutTilesCount: 0,
       totalCuttableCount: totalCuttable,
 
-      equipmentSlots: [], // [要確認] Phase 3 で実装
+      equipmentSlots,
+      equipmentList,        // クライアントが装備の name/desc を引くため
+      characters: skipCharacters ? [] : allCharacters, // 同上、キャラ表示用
+
       boardMarkers,
 
       missionState: {},
@@ -147,15 +191,26 @@ const Engine = {
       resultMessage: null,
 
       // フェーズ 2 の追加情報
-      blueValuesUsed,                                 // [1, 2, 3, 4, 5] 等
-      initialHintOrder: players.map((p) => p.peerId), // 隊長 → 時計回り
-      currentHintIdx: 0,                              // 現在ヒントを置く番のインデックス
+      blueValuesUsed,
+      initialHintOrder: players.map((p) => p.peerId),
+      currentHintIdx: 0,
 
       logs: [],
     };
 
     this._addLog('system', `ミッション ${missionId}「${mission.title}」開始`);
     this._addLog('system', `隊長: ${players[0].name}`);
+    if (!skipCharacters) {
+      for (const p of players) {
+        if (p.characterId) {
+          const c = allCharacters.find((x) => x.id === p.characterId);
+          this._addLog('info', `${p.name}: キャラ「${c ? c.name : p.characterId}」`);
+        }
+      }
+    }
+    if (equipmentList.length > 0) {
+      this._addLog('info', `装備: ${equipmentList.map((e) => `[${e.unlockNumber}] ${e.name}`).join(' / ')}`);
+    }
     this._addLog('system', `初期ヒント: 隊長から順に手札の青 1 枚を指定してください`);
 
     // GAME_START を全員に配信
@@ -183,6 +238,12 @@ const Engine = {
         break;
       case 'ACTION_DUAL_CUT':
         this._handleDualCut(senderPeerId, msg);
+        break;
+      case 'ACTION_SOLO_CUT':
+        this._handleSoloCut(senderPeerId, msg);
+        break;
+      case 'ACTION_REVEAL_REDS':
+        this._handleRevealReds(senderPeerId);
         break;
       default:
         console.warn('[Engine] unknown message:', msg.type);
@@ -314,23 +375,34 @@ const Engine = {
         `📣 ${currentPlayer.name} → ${targetPlayer.name}[${targetTile.position + 1}番目] 「${this._formatDeclaredValue(declaredValue)}」と宣言 → ✓ 正解 (${myDesc} × ${targetDesc} 切断)`
       );
 
-      // 確定トークン判定 (青 N の 4 本全部 cut)
-      if (
-        myTile.color === 'blue' &&
-        targetTile.color === 'blue' &&
-        myTile.value === targetTile.value
-      ) {
-        const v = myTile.value;
-        if (this._countCutBlueOfValue(v) >= 4 && !this.state.certifiedNumbers[v]) {
-          this.state.certifiedNumbers[v] = true;
-          this._addLog('cert', `✅ 数字「${v}」が確定トークン化`);
-        }
-      }
-      // 装備解禁判定: Phase 3 で実装
+      // 確定トークン判定 + 装備解禁判定
+      this._checkCertifiedAndUnlockForBluePair(myTile, targetTile);
     } else {
       // ─── 失敗 ───
-      // 指定タイルが赤 → 即爆発 (SPEC §6.2.1)
+      // 指定タイルが赤: Stabilizer (装備 9) が解禁済み + 未使用なら救済
       if (targetTile.color === 'red') {
+        const stabilizer = this.state.equipmentSlots.find(
+          (s) => s.equipmentId === 'stabilizer' && s.unlocked && !s.used
+        );
+        if (stabilizer) {
+          // Stabilizer 発動: 情報トークンを置かず、装備消費、ダイヤルだけ進める
+          stabilizer.used = true;
+          this.state.dial += 1;
+          this._addLog(
+            'system',
+            `🛡 ${currentPlayer.name} が ${targetPlayer.name}[${targetTile.position + 1}番目] を「${this._formatDeclaredValue(declaredValue)}」と宣言 → 赤だったが STABILIZER で救済 (情報トークン未配置 / DIAL +1)`
+          );
+          if (this.state.dial >= this.state.dialMax) {
+            this._endGame('lose', 'ダイヤルがドクロに到達、爆発');
+            this._broadcastState();
+            return;
+          }
+          this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
+          this._advanceTurn();
+          this._broadcastState();
+          return;
+        }
+        // Stabilizer なし: 通常通り即爆発
         targetTile.state = 'cut';
         this._addLog(
           'fail',
@@ -385,6 +457,142 @@ const Engine = {
     }
 
     // ターン進行
+    this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
+    this._advanceTurn();
+    this._broadcastState();
+  },
+
+  /* ─── Solo Cut 処理 (SPEC §6.2.2) ─── */
+  /**
+   * Solo Cut: ある値の「ゲームに残っている全タイル」を自分が持っている場合に
+   * 単独で全切断するアクション。
+   * 適用条件:
+   *   - 青 N: my側の uncut(N) === 4 - cut(N)  (= 残り全部が私の手札)
+   *   - 黄: my側の uncut(yellow) === 残り黄全部
+   * UI から { type:'ACTION_SOLO_CUT', kind:'blue'|'yellow', value?:number } を送る。
+   * value は青の場合のみ必須。
+   */
+  _handleSoloCut(senderPeerId, msg) {
+    if (this.state.phase !== 'playing') {
+      console.warn('[Engine] not in playing phase');
+      return;
+    }
+    const currentPlayer = this.state.players[this.state.currentPlayerIdx];
+    if (currentPlayer.peerId !== senderPeerId) {
+      console.warn('[Engine] not your turn:', senderPeerId);
+      return;
+    }
+
+    const kind = msg.kind === 'yellow' ? 'yellow' : 'blue';
+    const value = msg.value;
+
+    // 適用条件チェック
+    if (kind === 'blue') {
+      if (typeof value !== 'number' || value < 1 || value > 12) {
+        console.warn('[Engine] solo cut blue requires valid value');
+        return;
+      }
+      if (!this.mission.specialRules?.canSoloCutQuad && !this.mission.specialRules?.canSoloCutRemaining2) {
+        console.warn('[Engine] solo cut not allowed in this mission');
+        return;
+      }
+      const myUncut = this._myTilesOfBlueValue(currentPlayer, value).filter((t) => t.state !== 'cut');
+      const totalCut = this._countCutBlueOfValue(value);
+      const remaining = 4 - totalCut;
+      if (myUncut.length === 0 || myUncut.length !== remaining) {
+        console.warn('[Engine] solo cut blue condition not met:', { myUncut: myUncut.length, remaining });
+        return;
+      }
+      // 4 本フル / 残り 2 本どちらかをチェック
+      if (totalCut === 0 && !this.mission.specialRules?.canSoloCutQuad) {
+        console.warn('[Engine] solo cut quad disabled');
+        return;
+      }
+      if (totalCut === 2 && !this.mission.specialRules?.canSoloCutRemaining2) {
+        console.warn('[Engine] solo cut remaining2 disabled');
+        return;
+      }
+      // 切断
+      for (const t of myUncut) t.state = 'cut';
+      this.state.cutTilesCount += myUncut.length;
+      this._addLog(
+        'ok',
+        `🔒 ${currentPlayer.name} Solo Cut: 青 ${value} × ${myUncut.length} 完了`
+      );
+      // 確定トークン判定
+      if (this._countCutBlueOfValue(value) >= 4 && !this.state.certifiedNumbers[value]) {
+        this.state.certifiedNumbers[value] = true;
+        this._addLog('cert', `✅ 数字「${value}」が確定トークン化`);
+      }
+      // 装備解禁
+      this._checkEquipmentUnlock(value);
+    } else {
+      // 黄
+      if (!this.mission.specialRules?.canSoloCutQuad && !this.mission.specialRules?.canSoloCutRemaining2) {
+        console.warn('[Engine] yellow solo cut not allowed');
+        return;
+      }
+      const myUncutYellow = this._myYellowTiles(currentPlayer).filter((t) => t.state !== 'cut');
+      const totalUncutYellow = this._allYellowTiles().filter((t) => t.state !== 'cut').length;
+      if (myUncutYellow.length === 0 || myUncutYellow.length !== totalUncutYellow) {
+        console.warn('[Engine] yellow solo cut condition not met');
+        return;
+      }
+      for (const t of myUncutYellow) t.state = 'cut';
+      this.state.cutTilesCount += myUncutYellow.length;
+      this._addLog(
+        'ok',
+        `🔒 ${currentPlayer.name} Solo Cut: 黄 × ${myUncutYellow.length} 完了`
+      );
+    }
+
+    // 勝利判定
+    if (this.state.cutTilesCount >= this.state.totalCuttableCount) {
+      this._endGame('win', '全コード切断完了、爆弾解除成功');
+      this._broadcastState();
+      return;
+    }
+
+    this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
+    this._advanceTurn();
+    this._broadcastState();
+  },
+
+  /* ─── Reveal Your Red Wires 処理 (SPEC §6.2.3) ─── */
+  _handleRevealReds(senderPeerId) {
+    if (this.state.phase !== 'playing') {
+      console.warn('[Engine] not in playing phase');
+      return;
+    }
+    if (!this.mission.specialRules?.canRevealReds) {
+      console.warn('[Engine] reveal reds not allowed in this mission');
+      return;
+    }
+    const currentPlayer = this.state.players[this.state.currentPlayerIdx];
+    if (currentPlayer.peerId !== senderPeerId) {
+      console.warn('[Engine] not your turn:', senderPeerId);
+      return;
+    }
+    // 条件: 自分の uncut タイルが全て赤
+    const myUncut = currentPlayer.stands.flatMap((s) => s.hand).filter((t) => t.state !== 'cut');
+    if (myUncut.length === 0 || myUncut.some((t) => t.color !== 'red')) {
+      console.warn('[Engine] reveal reds condition not met');
+      return;
+    }
+    // 全赤を revealed に (cut ではない、爆発もしない)
+    for (const t of myUncut) t.state = 'revealed';
+    this._addLog(
+      'ok',
+      `🟥 ${currentPlayer.name} が残り赤 ${myUncut.length} 本を公開 (No More Wires)`
+    );
+
+    // 勝利判定 (赤は cuttable に含まれないので変化なしの想定だが念のため)
+    if (this.state.cutTilesCount >= this.state.totalCuttableCount) {
+      this._endGame('win', '全コード切断完了、爆弾解除成功');
+      this._broadcastState();
+      return;
+    }
+
     this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
     this._advanceTurn();
     this._broadcastState();
@@ -558,6 +766,95 @@ const Engine = {
       }
     }
     return n;
+  },
+
+  /** 確定トークン + 装備解禁の共通処理 (青ペア成功時に呼ぶ) */
+  _checkCertifiedAndUnlockForBluePair(t1, t2) {
+    if (
+      t1.color === 'blue' &&
+      t2.color === 'blue' &&
+      t1.value === t2.value
+    ) {
+      const v = t1.value;
+      if (this._countCutBlueOfValue(v) >= 4 && !this.state.certifiedNumbers[v]) {
+        this.state.certifiedNumbers[v] = true;
+        this._addLog('cert', `✅ 数字「${v}」が確定トークン化`);
+      }
+    }
+    // 装備解禁: ペアが同じ青なら、その値で 2 本以上切断 (ペアで +2 だが過去の累計を見る)
+    if (t1.color === 'blue' && t2.color === 'blue') {
+      // 両方の値で解禁チェック (異なる値の Dual Cut 成功は今のところ無いが念のため)
+      this._checkEquipmentUnlock(t1.value);
+      if (t2.value !== t1.value) this._checkEquipmentUnlock(t2.value);
+    } else if (t1.color === 'blue') {
+      this._checkEquipmentUnlock(t1.value);
+    } else if (t2.color === 'blue') {
+      this._checkEquipmentUnlock(t2.value);
+    }
+  },
+
+  /** 装備解禁判定 (該当値の青が累計 2 本以上 cut なら unlocked=true) */
+  _checkEquipmentUnlock(value) {
+    if (!this.state.equipmentSlots || this.state.equipmentSlots.length === 0) return;
+    const cutCount = this._countCutBlueOfValue(value);
+    if (cutCount < 2) return;
+    for (const slot of this.state.equipmentSlots) {
+      if (slot.unlockNumber === value && !slot.unlocked) {
+        slot.unlocked = true;
+        const eq = (this.state.equipmentList || []).find((e) => e.id === slot.equipmentId);
+        this._addLog(
+          'info',
+          `🛠 装備「${eq ? eq.name : slot.equipmentId}」(${slot.unlockNumber}) を解禁`
+        );
+      }
+    }
+  },
+
+  _myTilesOfBlueValue(player, value) {
+    return player.stands.flatMap((s) => s.hand).filter((t) => t.color === 'blue' && t.value === value);
+  },
+
+  _myYellowTiles(player) {
+    return player.stands.flatMap((s) => s.hand).filter((t) => t.color === 'yellow');
+  },
+
+  _allYellowTiles() {
+    return this.state.players.flatMap((p) => p.stands.flatMap((s) => s.hand)).filter((t) => t.color === 'yellow');
+  },
+
+  /** Solo Cut 可否: 各 blue 値について判定。配列で返す (UI 側でボタン表示用) */
+  computeSoloCutOptions(player) {
+    const opts = [];
+    if (!this.state || !this.mission) return opts;
+    if (!this.mission.specialRules?.canSoloCutQuad && !this.mission.specialRules?.canSoloCutRemaining2) return opts;
+    // 青の各値
+    for (const v of this.state.blueValuesUsed || []) {
+      const myUncut = this._myTilesOfBlueValue(player, v).filter((t) => t.state !== 'cut').length;
+      const totalCut = this._countCutBlueOfValue(v);
+      const remaining = 4 - totalCut;
+      if (myUncut > 0 && myUncut === remaining) {
+        // 4 本 or 残り 2 本
+        if (totalCut === 0 && this.mission.specialRules?.canSoloCutQuad) {
+          opts.push({ kind: 'blue', value: v, count: myUncut, type: 'quad' });
+        } else if (totalCut === 2 && this.mission.specialRules?.canSoloCutRemaining2) {
+          opts.push({ kind: 'blue', value: v, count: myUncut, type: 'remaining2' });
+        }
+      }
+    }
+    // 黄
+    const myUncutYellow = this._myYellowTiles(player).filter((t) => t.state !== 'cut').length;
+    const totalUncutYellow = this._allYellowTiles().filter((t) => t.state !== 'cut').length;
+    if (myUncutYellow > 0 && myUncutYellow === totalUncutYellow) {
+      opts.push({ kind: 'yellow', count: myUncutYellow });
+    }
+    return opts;
+  },
+
+  /** Reveal Reds 可否: 自分の uncut が全て赤 */
+  canRevealReds(player) {
+    if (!this.mission?.specialRules?.canRevealReds) return false;
+    const myUncut = player.stands.flatMap((s) => s.hand).filter((t) => t.state !== 'cut');
+    return myUncut.length > 0 && myUncut.every((t) => t.color === 'red');
   },
 
   _reorderForCaptain(players, captainIdx) {

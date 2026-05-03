@@ -135,11 +135,25 @@ const Game = {
       `;
       return;
     }
-    // [要確認] Phase 3 で装備カード実装
-    bar.innerHTML = `
-      <span class="label">EQUIPMENT</span>
-      <span class="empty-hint">[要確認] 装備 UI は Phase 3 で実装予定</span>
-    `;
+    const equipmentList = view.equipmentList || [];
+    const cards = equipmentSlots.map((slot) => {
+      const eq = equipmentList.find((e) => e.id === slot.equipmentId) || {};
+      const klass = ['equipment-card'];
+      if (slot.unlocked) klass.push('unlocked');
+      if (slot.used) klass.push('used');
+      const desc = slot.unlocked
+        ? eq.description || ''
+        : `[${slot.unlockNumber}] を 2 本切断で解禁`;
+      return `
+        <div class="${klass.join(' ')}" data-equipment-id="${slot.equipmentId}" title="${escapeHtml(eq.description || '')}">
+          <span class="num">${slot.unlockNumber}</span>
+          <span class="name">${escapeHtml(eq.nameJa || eq.name || slot.equipmentId)}</span>
+          <span class="desc">${escapeHtml(desc.slice(0, 28))}</span>
+        </div>
+      `;
+    }).join('');
+    bar.innerHTML = `<span class="label">EQUIPMENT</span>${cards}`;
+    // [Phase 3] 装備使用 UI は次イテレーションで本実装
   },
 
   /* ════════════════════════════════════════════════
@@ -316,7 +330,14 @@ const Game = {
     const tags = [];
     if (isMine) tags.push(`<span class="tag you">YOU</span>`);
     if (player.isCaptain) tags.push(`<span class="tag captain">CAPTAIN</span>`);
-    // [要確認] キャラクター能力は Phase 3 で表示
+    // キャラクター能力タグ
+    if (player.characterId && view.characters) {
+      const c = view.characters.find((x) => x.id === player.characterId);
+      if (c && !c.isCaptainCard) {
+        const usedMark = player.characterUsed ? ' (USED)' : '';
+        tags.push(`<span class="tag character">${escapeHtml(c.name)}${usedMark}</span>`);
+      }
+    }
     if (isCurrentTurn) tags.push(`<span class="tag turn-now">YOUR TURN</span>`);
     if (isCurrentHinter && view.phase === 'initial_hints') {
       tags.push(`<span class="tag turn-now">HINT NOW</span>`);
@@ -552,7 +573,103 @@ const Game = {
         this.selection.declaredValue = v === 'yellow' ? 'yellow' : Number(v);
         this._renderActionArea(); // declare 表示更新
       });
+
+      // 代替アクションボタン (Solo Cut / Reveal Reds)
+      panel.querySelectorAll('.btn-solo-cut').forEach((b) => {
+        b.addEventListener('click', () => {
+          const kind = b.dataset.kind;
+          const value = b.dataset.value ? Number(b.dataset.value) : null;
+          App.sendAction({ type: 'ACTION_SOLO_CUT', kind, value });
+        });
+      });
+      const btnRevealReds = panel.querySelector('#btn-reveal-reds');
+      if (btnRevealReds) {
+        btnRevealReds.addEventListener('click', () => {
+          App.sendAction({ type: 'ACTION_REVEAL_REDS' });
+        });
+      }
     }
+  },
+
+  /** Solo Cut / Reveal Reds の代替アクションボタンを HTML 文字列で組み立て */
+  _buildAlternativeActionButtons(me) {
+    if (!me) return '';
+    const buttons = [];
+
+    // Solo Cut 候補
+    const soloOpts = this._computeSoloCutOptionsClient(me);
+    for (const opt of soloOpts) {
+      if (opt.kind === 'blue') {
+        const typeLabel = opt.type === 'quad' ? '4 本フル' : '残り 2 本';
+        buttons.push(
+          `<button class="btn btn-solo-cut" data-kind="blue" data-value="${opt.value}" style="margin-top:6px; width:100%;">Solo Cut: 青 ${opt.value} × ${opt.count} (${typeLabel})</button>`
+        );
+      } else {
+        buttons.push(
+          `<button class="btn btn-solo-cut" data-kind="yellow" style="margin-top:6px; width:100%;">Solo Cut: 黄 × ${opt.count}</button>`
+        );
+      }
+    }
+
+    // Reveal Reds 候補
+    if (this._canRevealRedsClient(me)) {
+      const myUncutCount = me.stands.flatMap((s) => s.hand).filter((t) => t.state !== 'cut').length;
+      buttons.push(
+        `<button class="btn" id="btn-reveal-reds" style="margin-top:6px; width:100%; border-color:var(--warn); color:var(--warn);">🟥 Reveal Reds (${myUncutCount} 本)</button>`
+      );
+    }
+
+    return buttons.length > 0
+      ? `<div style="margin-top:6px;">${buttons.join('')}</div>`
+      : '';
+  },
+
+  /** クライアント視点の filtered state から Solo Cut 候補を計算 (Engine と同じロジック) */
+  _computeSoloCutOptionsClient(me) {
+    const view = App.localView;
+    const m = this.mission;
+    const opts = [];
+    if (!m || !m.specialRules) return opts;
+    if (!m.specialRules.canSoloCutQuad && !m.specialRules.canSoloCutRemaining2) return opts;
+
+    // 青の各値: 自分の uncut(blue,v) === 残り全部(= 4 - cut)
+    const blueValues = view.blueValuesUsed || [];
+    for (const v of blueValues) {
+      const myTilesV = me.stands.flatMap((s) => s.hand).filter((t) => t.color === 'blue' && t.value === v);
+      const myUncutV = myTilesV.filter((t) => t.state !== 'cut').length;
+      const totalCutV = view.players.flatMap((p) => p.stands.flatMap((s) => s.hand))
+        .filter((t) => t.color === 'blue' && t.value === v && t.state === 'cut').length;
+      const remainingV = 4 - totalCutV;
+      if (myUncutV > 0 && myUncutV === remainingV) {
+        if (totalCutV === 0 && m.specialRules.canSoloCutQuad) {
+          opts.push({ kind: 'blue', value: v, count: myUncutV, type: 'quad' });
+        } else if (totalCutV === 2 && m.specialRules.canSoloCutRemaining2) {
+          opts.push({ kind: 'blue', value: v, count: myUncutV, type: 'remaining2' });
+        }
+      }
+    }
+
+    // 黄: 残り黄全部が自分
+    const myUncutY = me.stands.flatMap((s) => s.hand).filter((t) => t.color === 'yellow' && t.state !== 'cut').length;
+    // 他人の黄は color=unknown でマスクされている可能性。filtered state では黄のうち revealed/cut のみ可視
+    // しかし自分の黄は全部見えるので、(全黄数 - 自分の黄数) = 他人の黄数
+    // 全黄数はミッションから取得
+    const totalYellow = m.tiles?.yellowCount || 0;
+    const cutYellowVisible = view.players.flatMap((p) => p.stands.flatMap((s) => s.hand))
+      .filter((t) => t.color === 'yellow' && t.state === 'cut').length;
+    const totalUncutY = totalYellow - cutYellowVisible;
+    if (myUncutY > 0 && myUncutY === totalUncutY) {
+      opts.push({ kind: 'yellow', count: myUncutY });
+    }
+    return opts;
+  },
+
+  /** クライアント視点で Reveal Reds 可否 */
+  _canRevealRedsClient(me) {
+    const m = this.mission;
+    if (!m?.specialRules?.canRevealReds) return false;
+    const myUncut = me.stands.flatMap((s) => s.hand).filter((t) => t.state !== 'cut');
+    return myUncut.length > 0 && myUncut.every((t) => t.color === 'red');
   },
 
   _getStepLabel() {
@@ -566,7 +683,8 @@ const Game = {
     const me = view.players.find((p) => p.peerId === App.myPeerId);
 
     if (!this.selection.mineTileId) {
-      // STEP 1: ガイド表示
+      // STEP 1: ガイド + 代替アクション (Solo Cut / Reveal Reds) も提示
+      const altButtons = this._buildAlternativeActionButtons(me);
       return `
         <div class="action-step">
           <div class="step-label">SENDER (YOU)</div>
@@ -577,6 +695,7 @@ const Game = {
         <div class="action-step">
           <div class="step-label">TARGET</div>
           <div class="step-content" style="color:var(--muted);">他人のタイルは STEP 1 完了後に選択可</div>
+          ${altButtons ? `<div class="step-note" style="margin-top:8px;">─── または以下の代替アクション ───</div>${altButtons}` : ''}
         </div>
         <div class="panel-buttons">
           <button class="btn confirm" id="btn-action-confirm" disabled>OK / 確定</button>
