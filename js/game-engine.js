@@ -245,6 +245,12 @@ const Engine = {
       case 'ACTION_REVEAL_REDS':
         this._handleRevealReds(senderPeerId);
         break;
+      case 'USE_EQUIPMENT':
+        this._handleUseEquipment(senderPeerId, msg);
+        break;
+      case 'USE_CHARACTER_ABILITY':
+        this._handleUseCharacterAbility(senderPeerId, msg);
+        break;
       default:
         console.warn('[Engine] unknown message:', msg.type);
     }
@@ -593,6 +599,367 @@ const Engine = {
       return;
     }
 
+    this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
+    this._advanceTurn();
+    this._broadcastState();
+  },
+
+  /* ════════════════════════════════════════════════
+     装備カード使用 (SPEC §6.2.5 / §5.5)
+     ──────────────────────────────────────────────
+     - いつでも誰でも使える (手番外も OK)
+     - 1 回使い切り (consumable)
+     - ターン進行はしない
+     ════════════════════════════════════════════════ */
+
+  _handleUseEquipment(senderPeerId, msg) {
+    if (this.state.phase !== 'playing') {
+      console.warn('[Engine] equipment usable only in playing phase');
+      return;
+    }
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === msg.equipmentId);
+    if (!slot) {
+      console.warn('[Engine] equipment not in slots:', msg.equipmentId);
+      return;
+    }
+    if (!slot.unlocked) {
+      console.warn('[Engine] equipment not unlocked:', msg.equipmentId);
+      return;
+    }
+    if (slot.used) {
+      console.warn('[Engine] equipment already used:', msg.equipmentId);
+      return;
+    }
+
+    switch (msg.equipmentId) {
+      case 'standard_detector':
+        this._eqDetector(senderPeerId, msg, 'STANDARD DETECTOR'); break;
+      case 'triple_detector':
+        this._eqDetector(senderPeerId, msg, 'TRIPLE DETECTOR'); break;
+      case 'super_detector':
+        this._eqDetector(senderPeerId, msg, 'SUPER DETECTOR'); break;
+      case 'walkie_talkies':
+        this._eqWalkieTalkies(senderPeerId, msg); break;
+      case 'general_radar':
+        this._eqGeneralRadar(senderPeerId, msg); break;
+      case 'x_or_y_ray':
+        this._eqXorYRay(senderPeerId, msg); break;
+      case 'grapple':
+        this._eqGrapple(senderPeerId, msg); break;
+      default:
+        // スタブ装備 (4, 6, 7, 12)
+        this._eqStub(senderPeerId, msg);
+    }
+  },
+
+  /* ─── Detector 系共通: 1 player の N 枚 + 1 値宣言 ─── */
+  _eqDetector(senderPeerId, msg, equipName) {
+    const sender = this._findPlayer(senderPeerId);
+    if (!sender) return;
+    const { targetPlayerPeerId, tileIds, declaredValue } = msg;
+
+    if (typeof declaredValue !== 'number' || declaredValue < 1 || declaredValue > 12) {
+      console.warn('[Engine] detector declared value invalid (no YELLOW)');
+      return;
+    }
+    if (!Array.isArray(tileIds) || tileIds.length === 0) {
+      console.warn('[Engine] detector requires tileIds');
+      return;
+    }
+    const target = this._findPlayer(targetPlayerPeerId);
+    if (!target) return;
+
+    // 全タイル取得 (1 player 内、未切断)
+    const tiles = tileIds.map((id) =>
+      target.stands.flatMap((s) => s.hand).find((t) => t.id === id)
+    );
+    if (tiles.some((t) => !t || t.state === 'cut')) {
+      console.warn('[Engine] detector tile invalid');
+      return;
+    }
+
+    // 装備消費
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === msg.equipmentId);
+    slot.used = true;
+
+    // ヒット判定
+    const hits = tiles.filter((t) => t.color === 'blue' && t.value === declaredValue);
+
+    if (hits.length > 0) {
+      for (const h of hits) h.state = 'cut';
+      this.state.cutTilesCount += hits.length;
+      this._addLog(
+        'ok',
+        `🛠 ${sender.name} が ${equipName} で ${target.name} の ${tiles.length} 枚を「${declaredValue}」と宣言 → ✓ ${hits.length} 枚一致 (青${declaredValue} 切断)`
+      );
+      // 確定トークン + 装備解禁
+      if (this._countCutBlueOfValue(declaredValue) >= 4 && !this.state.certifiedNumbers[declaredValue]) {
+        this.state.certifiedNumbers[declaredValue] = true;
+        this._addLog('cert', `✅ 数字「${declaredValue}」が確定トークン化`);
+      }
+      this._checkEquipmentUnlock(declaredValue);
+    } else {
+      // 0 ヒット: ダイヤル+1 (情報トークンは置かない、SPEC 不明なので簡略)
+      this.state.dial += 1;
+      this._addLog(
+        'fail',
+        `🛠 ${sender.name} が ${equipName} で ${target.name} の ${tiles.length} 枚を「${declaredValue}」と宣言 → ✗ 不一致 / DIAL +1`
+      );
+      if (this.state.dial >= this.state.dialMax) {
+        this._endGame('lose', 'ダイヤルがドクロに到達、爆発');
+        this._broadcastState();
+        return;
+      }
+    }
+
+    if (this.state.cutTilesCount >= this.state.totalCuttableCount) {
+      this._endGame('win', '全コード切断完了、爆弾解除成功');
+    }
+    this._broadcastState();
+  },
+
+  /* ─── Walkie-Talkies: 未切断 2 タイルを交換 ─── */
+  _eqWalkieTalkies(senderPeerId, msg) {
+    const sender = this._findPlayer(senderPeerId);
+    const { swapPair } = msg; // [{ ownerPeerId, tileId }, { ownerPeerId, tileId }]
+    if (!Array.isArray(swapPair) || swapPair.length !== 2) {
+      console.warn('[Engine] walkie-talkies requires 2 tiles');
+      return;
+    }
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === 'walkie_talkies');
+
+    const [a, b] = swapPair.map((s) => {
+      const owner = this._findPlayer(s.ownerPeerId);
+      if (!owner) return null;
+      let foundStand = null, foundTile = null, foundIdx = -1;
+      for (const stand of owner.stands) {
+        const idx = stand.hand.findIndex((t) => t.id === s.tileId);
+        if (idx >= 0) {
+          foundStand = stand;
+          foundTile = stand.hand[idx];
+          foundIdx = idx;
+          break;
+        }
+      }
+      return foundTile && foundStand && foundTile.state !== 'cut'
+        ? { owner, stand: foundStand, tile: foundTile, idx: foundIdx }
+        : null;
+    });
+
+    if (!a || !b) {
+      console.warn('[Engine] walkie-talkies tile invalid');
+      return;
+    }
+
+    slot.used = true;
+
+    // 物理的に位置 (position) ごと交換
+    [a.stand.hand[a.idx], b.stand.hand[b.idx]] = [b.stand.hand[b.idx], a.stand.hand[a.idx]];
+    // position は元の位置のまま (タイルの新所属場所に合わせる)
+    a.stand.hand[a.idx].position = a.idx;
+    b.stand.hand[b.idx].position = b.idx;
+
+    this._addLog(
+      'info',
+      `🛠 ${sender.name} が WALKIE-TALKIES で ${a.owner.name}[${a.idx + 1}番目] と ${b.owner.name}[${b.idx + 1}番目] を交換`
+    );
+    this._broadcastState();
+  },
+
+  /* ─── General Radar: 値の所持を Y/N で確認 ─── */
+  _eqGeneralRadar(senderPeerId, msg) {
+    const sender = this._findPlayer(senderPeerId);
+    const { targetPlayerPeerId, askedValue } = msg;
+    if (typeof askedValue !== 'number' || askedValue < 1 || askedValue > 12) {
+      console.warn('[Engine] radar requires value 1-12');
+      return;
+    }
+    const target = this._findPlayer(targetPlayerPeerId);
+    if (!target) return;
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === 'general_radar');
+    slot.used = true;
+
+    // 青の値 askedValue を持っているかチェック (赤・黄は値を持たないので「いいえ」)
+    const has = target.stands.flatMap((s) => s.hand)
+      .some((t) => t.color === 'blue' && t.value === askedValue && t.state !== 'cut');
+
+    this._addLog(
+      'info',
+      `🛠 ${sender.name} が GENERAL RADAR で ${target.name} に「${askedValue}」を所持しているか質問 → ${has ? '✓ はい' : '✗ いいえ'}`
+    );
+    this._broadcastState();
+  },
+
+  /* ─── X or Y Ray: 次の Dual Cut で 2 値宣言を許可するフラグ ─── */
+  _eqXorYRay(senderPeerId, msg) {
+    const sender = this._findPlayer(senderPeerId);
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === 'x_or_y_ray');
+    slot.used = true;
+    // [要確認] フラグ式: 次の Dual Cut で declaredValueAlt を許容する
+    this.state.missionState = this.state.missionState || {};
+    this.state.missionState.xyRayArmed = senderPeerId;
+    this._addLog(
+      'info',
+      `🛠 ${sender.name} が X OR Y RAY を使用 → 次の Dual Cut で 2 値宣言可能 (UI 未対応、本実装は Phase 3 後半)`
+    );
+    this._broadcastState();
+  },
+
+  /* ─── Grapple: 1 スタンドの世界では実質無効、消費のみ ─── */
+  _eqGrapple(senderPeerId, msg) {
+    const sender = this._findPlayer(senderPeerId);
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === 'grapple');
+    slot.used = true;
+    this._addLog(
+      'system',
+      `🛠 ${sender.name} が GRAPPLE を使用 → [ハウスルール] 全員 1 スタンド構成のため効果なし、消費のみ`
+    );
+    this._broadcastState();
+  },
+
+  /* ─── スタブ装備: 効果なし、消費のみ ─── */
+  _eqStub(senderPeerId, msg) {
+    const sender = this._findPlayer(senderPeerId);
+    const slot = this.state.equipmentSlots.find((s) => s.equipmentId === msg.equipmentId);
+    slot.used = true;
+    const eq = (this.state.equipmentList || []).find((e) => e.id === msg.equipmentId);
+    this._addLog(
+      'system',
+      `🛠 ${sender.name} が ${eq ? eq.name : msg.equipmentId} を使用 → [要確認] 効果不明、消費のみ`
+    );
+    this._broadcastState();
+  },
+
+  /* ════════════════════════════════════════════════
+     キャラクター能力使用
+     ════════════════════════════════════════════════ */
+
+  _handleUseCharacterAbility(senderPeerId, msg) {
+    if (this.state.phase !== 'playing') return;
+    const player = this._findPlayer(senderPeerId);
+    if (!player) return;
+    if (!player.characterId) {
+      console.warn('[Engine] player has no character');
+      return;
+    }
+    if (player.characterUsed) {
+      console.warn('[Engine] character ability already used');
+      return;
+    }
+
+    switch (player.characterId) {
+      case 'double_detector':
+        this._charDoubleDetector(senderPeerId, msg, player); break;
+      default:
+        // スタブキャラ: 消費のみ
+        player.characterUsed = true;
+        const c = (this.state.characters || []).find((x) => x.id === player.characterId);
+        this._addLog(
+          'system',
+          `🎭 ${player.name} がキャラ能力 ${c ? c.name : player.characterId} を使用 → [要確認] 効果不明、消費のみ`
+        );
+        this._broadcastState();
+    }
+  },
+
+  /* ─── Double Detector: 2 枚指定 1 値宣言、特殊判定 ─── */
+  _charDoubleDetector(senderPeerId, msg, player) {
+    // 自分の手番に限定 (能動アクションなので)
+    if (this.state.players[this.state.currentPlayerIdx].peerId !== senderPeerId) {
+      console.warn('[Engine] double detector only on your turn');
+      return;
+    }
+    const { targetPlayerPeerId, tileIds, declaredValue } = msg;
+    if (typeof declaredValue !== 'number' || declaredValue < 1 || declaredValue > 12) {
+      console.warn('[Engine] double detector value must be 1-12 (no YELLOW)');
+      return;
+    }
+    if (!Array.isArray(tileIds) || tileIds.length !== 2) {
+      console.warn('[Engine] double detector requires exactly 2 tiles');
+      return;
+    }
+    const target = this._findPlayer(targetPlayerPeerId);
+    if (!target || target.peerId === senderPeerId) {
+      console.warn('[Engine] double detector target invalid');
+      return;
+    }
+    const tiles = tileIds.map((id) =>
+      target.stands.flatMap((s) => s.hand).find((t) => t.id === id)
+    );
+    if (tiles.some((t) => !t || t.state === 'cut')) return;
+
+    player.characterUsed = true;
+
+    const matches = tiles.filter((t) => t.color === 'blue' && t.value === declaredValue);
+    const reds = tiles.filter((t) => t.color === 'red');
+
+    if (matches.length === 2) {
+      // 2 枚一致: ターゲットが 1 枚を選ぶ (ここでは先頭を自動選択 = 簡略実装)
+      const cutTile = matches[0];
+      cutTile.state = 'cut';
+      this.state.cutTilesCount += 1;
+      this._addLog(
+        'ok',
+        `🎭 ${player.name} が DOUBLE DETECTOR で ${target.name} の 2 枚を「${declaredValue}」と宣言 → ✓ 2 枚一致 (1 枚切断、もう 1 枚は値を明かさず)`
+      );
+      this._checkEquipmentUnlock(declaredValue);
+      if (this._countCutBlueOfValue(declaredValue) >= 4 && !this.state.certifiedNumbers[declaredValue]) {
+        this.state.certifiedNumbers[declaredValue] = true;
+        this._addLog('cert', `✅ 数字「${declaredValue}」が確定トークン化`);
+      }
+    } else if (matches.length === 1) {
+      // 1 枚一致: その 1 枚を切断
+      const cutTile = matches[0];
+      cutTile.state = 'cut';
+      this.state.cutTilesCount += 1;
+      this._addLog(
+        'ok',
+        `🎭 ${player.name} が DOUBLE DETECTOR で ${target.name} の 2 枚を「${declaredValue}」と宣言 → ✓ 1 枚一致 (青${declaredValue} 切断)`
+      );
+      this._checkEquipmentUnlock(declaredValue);
+      if (this._countCutBlueOfValue(declaredValue) >= 4 && !this.state.certifiedNumbers[declaredValue]) {
+        this.state.certifiedNumbers[declaredValue] = true;
+        this._addLog('cert', `✅ 数字「${declaredValue}」が確定トークン化`);
+      }
+    } else {
+      // 0 枚一致: ダイヤル+1 + 情報トークン (1 枚に配置、簡略実装で先頭の非赤に置く)
+      this.state.dial += 1;
+      const nonRed = tiles.find((t) => t.color !== 'red');
+      if (nonRed && this.state.infoTokensAvailable > 0) {
+        nonRed.state = 'revealed';
+        nonRed.infoToken = { color: nonRed.color, value: nonRed.value };
+        if (nonRed.color === 'yellow' && this.state.yellowInfoTokensAvailable > 0) {
+          this.state.yellowInfoTokensAvailable -= 1;
+        } else if (nonRed.color === 'blue') {
+          this.state.infoTokensAvailable -= 1;
+        }
+      }
+      // SPEC: 片方が赤なら爆発しない (Double Detector の特例)
+      if (reds.length > 0) {
+        this._addLog(
+          'fail',
+          `🎭 ${player.name} が DOUBLE DETECTOR で ${target.name} の 2 枚を「${declaredValue}」と宣言 → ✗ 不一致 / DIAL +1 (片方が赤、爆発回避)`
+        );
+      } else {
+        this._addLog(
+          'fail',
+          `🎭 ${player.name} が DOUBLE DETECTOR で ${target.name} の 2 枚を「${declaredValue}」と宣言 → ✗ 不一致 / DIAL +1`
+        );
+      }
+      if (this.state.dial >= this.state.dialMax) {
+        this._endGame('lose', 'ダイヤルがドクロに到達、爆発');
+        this._broadcastState();
+        return;
+      }
+    }
+
+    if (this.state.cutTilesCount >= this.state.totalCuttableCount) {
+      this._endGame('win', '全コード切断完了、爆弾解除成功');
+      this._broadcastState();
+      return;
+    }
+
+    // ターン進行 (キャラ能力は自分の手番アクションの代替なので進める)
     this.state.lastActedPlayerIdx = this.state.currentPlayerIdx;
     this._advanceTurn();
     this._broadcastState();

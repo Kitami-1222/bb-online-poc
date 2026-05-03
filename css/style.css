@@ -819,6 +819,42 @@ header.topbar {
 .tile.tile-label-small {
   font-size: 14px;
 }
+
+/* 装備カードがクリック可能 (解禁済 + 未使用 + playing) */
+.equipment-card.usable {
+  cursor: pointer;
+  border-color: var(--safe);
+  box-shadow: 0 0 0 1px var(--safe-glow);
+}
+.equipment-card.usable:hover {
+  background: rgba(74, 222, 128, 0.1);
+  transform: translateY(-2px);
+}
+
+/* キャラ能力タグがクリック可能 (自分 + 未使用 + 自分の手番) */
+.tag.character-usable {
+  cursor: pointer;
+  color: var(--safe) !important;
+  border-color: var(--safe) !important;
+  animation: pulse-tag 1.5s ease-in-out infinite;
+}
+.tag.character-usable:hover {
+  background: rgba(74, 222, 128, 0.15);
+}
+
+/* Radar モード中、相手スタンドをハイライト */
+.stand.radar-target {
+  cursor: pointer;
+  outline: 2px dashed var(--amber);
+  outline-offset: -2px;
+}
+.stand.radar-target:hover {
+  background: rgba(212, 163, 56, 0.06);
+}
+.stand.radar-selected {
+  outline: 2px solid var(--warn);
+  background: rgba(255, 56, 56, 0.06);
+}
 .tile.selectable {
   cursor: pointer;
 }

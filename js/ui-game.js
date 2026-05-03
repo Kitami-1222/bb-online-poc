@@ -23,6 +23,22 @@ const Game = {
     declaredValue: null, // null なら mineTile の値で自動算出
   },
 
+  /** 装備 / キャラ能力の使用モード状態 */
+  usage: {
+    active: false,
+    kind: null,             // 'detector' | 'walkie' | 'radar' | 'simple' | 'character_dd'
+    equipmentId: null,      // 装備使用時
+    characterId: null,      // キャラ能力使用時
+    label: '',              // UI 表示用
+    expectedTiles: 0,       // 0 = 不要、Walkie=2、Detector=2/3/4、DD=2
+    sameOwner: true,        // タイル選択が同 1 プレイヤーに限定されるか
+    selectedTiles: [],      // [{ ownerPeerId, tileId, position }]
+    targetPlayerPeerId: null, // Radar 用 (タイル選択ではなくプレイヤー選択)
+    declaredValue: null,    // 数値宣言が必要な場合
+    needsValue: true,
+    needsTargetPlayer: false, // Radar
+  },
+
   /** 結果モーダルが既に表示中か */
   resultShown: false,
 
@@ -141,6 +157,8 @@ const Game = {
       const klass = ['equipment-card'];
       if (slot.unlocked) klass.push('unlocked');
       if (slot.used) klass.push('used');
+      const usable = slot.unlocked && !slot.used && view.phase === 'playing';
+      if (usable) klass.push('usable');
       const desc = slot.unlocked
         ? eq.description || ''
         : `[${slot.unlockNumber}] を 2 本切断で解禁`;
@@ -153,7 +171,12 @@ const Game = {
       `;
     }).join('');
     bar.innerHTML = `<span class="label">EQUIPMENT</span>${cards}`;
-    // [Phase 3] 装備使用 UI は次イテレーションで本実装
+    // クリックで装備使用モード起動
+    bar.querySelectorAll('.equipment-card.usable').forEach((card) => {
+      card.addEventListener('click', () => {
+        this._startEquipmentUse(card.dataset.equipmentId);
+      });
+    });
   },
 
   /* ════════════════════════════════════════════════
@@ -312,6 +335,19 @@ const Game = {
     document.querySelectorAll('.tile.selectable').forEach((el) => {
       el.addEventListener('click', (e) => this._onTileClick(e));
     });
+    // キャラクター能力タグのクリック (自分の未使用)
+    document.querySelectorAll('.tag.character-usable').forEach((el) => {
+      el.addEventListener('click', () => {
+        this._startCharacterUse(el.dataset.charUsable);
+      });
+    });
+    // 装備使用モード中、ターゲット候補プレイヤー (Radar 用) のクリック
+    document.querySelectorAll('.stand[data-radar-target]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.usage.targetPlayerPeerId = el.dataset.radarTarget;
+        this._renderActionArea();
+      });
+    });
   },
 
   _renderStand(player, isMine) {
@@ -330,12 +366,17 @@ const Game = {
     const tags = [];
     if (isMine) tags.push(`<span class="tag you">YOU</span>`);
     if (player.isCaptain) tags.push(`<span class="tag captain">CAPTAIN</span>`);
-    // キャラクター能力タグ
+    // キャラクター能力タグ (自分の未使用能力はクリッカブル)
     if (player.characterId && view.characters) {
       const c = view.characters.find((x) => x.id === player.characterId);
       if (c && !c.isCaptainCard) {
         const usedMark = player.characterUsed ? ' (USED)' : '';
-        tags.push(`<span class="tag character">${escapeHtml(c.name)}${usedMark}</span>`);
+        const klass = ['tag', 'character'];
+        const isMyTurn = view.phase === 'playing' && view.players[view.currentPlayerIdx].peerId === App.myPeerId;
+        const usable = isMine && !player.characterUsed && isMyTurn;
+        if (usable) klass.push('character-usable');
+        const dataAttr = usable ? `data-char-usable="${player.characterId}"` : '';
+        tags.push(`<span class="${klass.join(' ')}" ${dataAttr}>${escapeHtml(c.name)}${usedMark}</span>`);
       }
     }
     if (isCurrentTurn) tags.push(`<span class="tag turn-now">YOUR TURN</span>`);
@@ -349,8 +390,14 @@ const Game = {
     // タイル列構築 (1 スタンド or 2 スタンド)
     const tilesContent = this._renderStandTiles(player, isMine);
 
+    // Radar モード中、自分以外のスタンドにマーキング
+    const isRadarTarget = this.usage.active && this.usage.kind === 'radar' && !isMine;
+    const radarSelected = this.usage.targetPlayerPeerId === player.peerId;
+    const radarAttr = isRadarTarget ? `data-radar-target="${player.peerId}"` : '';
+    const radarClass = isRadarTarget ? (radarSelected ? 'radar-selected' : 'radar-target') : '';
+
     return `
-      <div class="stand ${isMine ? 'is-me' : ''} ${isCurrentTurn || isCurrentHinter ? 'is-current-turn' : ''}">
+      <div class="stand ${isMine ? 'is-me' : ''} ${isCurrentTurn || isCurrentHinter ? 'is-current-turn' : ''} ${radarClass}" ${radarAttr}>
         <div class="stand-info">
           <div class="stand-name">
             <div class="avatar ${isMine ? 'me' : ''}">${escapeHtml(avatarChar)}</div>
@@ -439,8 +486,15 @@ const Game = {
 
     // 選択中ハイライト
     let stateClass = '';
-    if (this.selection.mineTileId === t.id) stateClass = 'selected';
-    else if (this.selection.targetTileId === t.id && this.selection.targetPlayerPeerId === owner.peerId) stateClass = 'targeted';
+    if (this.usage.active) {
+      const inUsage = this.usage.selectedTiles.find(
+        (s) => s.tileId === t.id && s.ownerPeerId === owner.peerId
+      );
+      if (inUsage) stateClass = 'targeted';
+    } else {
+      if (this.selection.mineTileId === t.id) stateClass = 'selected';
+      else if (this.selection.targetTileId === t.id && this.selection.targetPlayerPeerId === owner.peerId) stateClass = 'targeted';
+    }
 
     // 情報トークン表示
     let tokenHtml = '';
@@ -480,7 +534,6 @@ const Game = {
     if (tile.state === 'cut') return false;
 
     if (view.phase === 'initial_hints') {
-      // 初期ヒント中: 自分の手番で、自分の青タイルのみ選択可
       const hinter = view.players[view.currentHintIdx];
       if (!hinter || hinter.peerId !== App.myPeerId) return false;
       if (!isMine) return false;
@@ -489,25 +542,43 @@ const Game = {
       return true;
     }
 
-    if (view.phase === 'playing') {
-      const currentPlayer = view.players[view.currentPlayerIdx];
-      if (!currentPlayer || currentPlayer.peerId !== App.myPeerId) return false;
+    if (view.phase !== 'playing') return false;
 
-      if (isMine) {
-        // 自分のタイル: STEP 1 (青または黄)
-        // 切断済みは不可。hidden / revealed (= 初期ヒント公開済み) どちらも source として選択可
-        // [要確認] Phase 2 は Mission 1 で赤が無いが、公式ルール上「自分の赤」は宣言できないので除外
-        if (tile.color === 'red') return false;
-        if (tile.state === 'cut') return false;
+    // ─── 装備 / キャラ能力使用モード ───
+    if (this.usage.active) {
+      const u = this.usage;
+      if (u.kind === 'detector' || u.kind === 'character_dd') {
+        // 同 1 プレイヤーから N 枚 (sameOwner). 自分以外のプレイヤー
+        if (isMine) return false;
+        // 既選択がいて owner が違うなら不可
+        if (u.selectedTiles.length > 0 && u.selectedTiles[0].ownerPeerId !== owner.peerId) return false;
+        // 既選択数が上限ならそれ以上不可 (再クリックで解除は別ロジック)
+        const already = u.selectedTiles.find((s) => s.tileId === tile.id);
+        if (!already && u.selectedTiles.length >= u.expectedTiles) return false;
         return true;
-      } else {
-        // 他人のタイル: STEP 2、ただし STEP 1 が選択済みである必要
-        if (!this.selection.mineTileId) return false;
-        return true; // hidden / revealed どちらも選択可 (公式は revealed の指定も可能)
       }
+      if (u.kind === 'walkie') {
+        // 任意 2 タイル (誰でも、ただし未切断)
+        const already = u.selectedTiles.find((s) => s.tileId === tile.id);
+        if (!already && u.selectedTiles.length >= 2) return false;
+        return true;
+      }
+      // simple / radar はタイル選択不要
+      return false;
     }
 
-    return false;
+    // ─── 通常 (Dual Cut) ───
+    const currentPlayer = view.players[view.currentPlayerIdx];
+    if (!currentPlayer || currentPlayer.peerId !== App.myPeerId) return false;
+
+    if (isMine) {
+      if (tile.color === 'red') return false;
+      if (tile.state === 'cut') return false;
+      return true;
+    }
+    // 他人タイル
+    if (!this.selection.mineTileId) return false;
+    return true;
   },
 
   /* ════════════════════════════════════════════════
@@ -519,10 +590,16 @@ const Game = {
     if (!myArea || !App.localView) return;
     const view = App.localView;
 
-    // 既存のアクションエリア要素 (.hint-panel / .action-panel) を撤去
-    myArea.querySelectorAll('.hint-panel, .action-panel').forEach((el) => el.remove());
+    // 既存のアクションエリア要素 (.hint-panel / .action-panel / .usage-panel) を撤去
+    myArea.querySelectorAll('.hint-panel, .action-panel, .usage-panel').forEach((el) => el.remove());
 
     if (view.finished) return;
+
+    // ─── 装備 / キャラ能力使用モード ───
+    if (this.usage.active) {
+      this._appendUsagePanel(myArea);
+      return;
+    }
 
     if (view.phase === 'initial_hints') {
       const hinter = view.players[view.currentHintIdx];
@@ -848,6 +925,27 @@ const Game = {
     }
 
     if (view.phase !== 'playing') return;
+
+    // ─── 装備 / キャラ能力使用モード中のタイル選択 ───
+    if (this.usage.active) {
+      const u = this.usage;
+      if (u.kind === 'detector' || u.kind === 'character_dd' || u.kind === 'walkie') {
+        const idx = u.selectedTiles.findIndex((s) => s.tileId === tileId);
+        if (idx >= 0) {
+          // 解除
+          u.selectedTiles.splice(idx, 1);
+        } else {
+          // 追加 (上限チェックは _isTileSelectable で済み)
+          const tilePos = parseInt(el.dataset.position || '0', 10);
+          u.selectedTiles.push({ ownerPeerId: ownerId, tileId, position: tilePos });
+        }
+        this._renderActionArea();
+        // タイルのハイライトも更新したいので render
+        this._renderStands();
+      }
+      return;
+    }
+
     const currentPlayer = view.players[view.currentPlayerIdx];
     if (!currentPlayer || currentPlayer.peerId !== App.myPeerId) return;
 
@@ -923,6 +1021,224 @@ const Game = {
       targetTileId: null,
       declaredValue: null,
     };
+  },
+
+  /* ════════════════════════════════════════════════
+     装備 / キャラ能力使用モード
+     ════════════════════════════════════════════════ */
+
+  _startEquipmentUse(equipmentId) {
+    const view = App.localView;
+    const eq = (view.equipmentList || []).find((e) => e.id === equipmentId);
+    if (!eq) return;
+    this._resetUsage();
+
+    // 装備種別ごとにモード設定
+    let kind = 'simple';
+    let expectedTiles = 0;
+    let needsValue = false;
+    let needsTarget = false;
+    let label = eq.nameJa || eq.name;
+    switch (equipmentId) {
+      case 'standard_detector':
+        kind = 'detector'; expectedTiles = 2; needsValue = true; break;
+      case 'triple_detector':
+        kind = 'detector'; expectedTiles = 3; needsValue = true; break;
+      case 'super_detector':
+        kind = 'detector'; expectedTiles = 4; needsValue = true; break;
+      case 'walkie_talkies':
+        kind = 'walkie'; expectedTiles = 2; break;
+      case 'general_radar':
+        kind = 'radar'; needsValue = true; needsTarget = true; break;
+      case 'x_or_y_ray':
+      case 'grapple':
+      default:
+        kind = 'simple'; break;
+    }
+
+    this.usage = {
+      active: true,
+      kind,
+      equipmentId,
+      characterId: null,
+      label,
+      expectedTiles,
+      sameOwner: kind === 'detector',
+      selectedTiles: [],
+      targetPlayerPeerId: null,
+      declaredValue: null,
+      needsValue,
+      needsTargetPlayer: needsTarget,
+    };
+    this._renderStands();
+    this._renderActionArea();
+  },
+
+  _startCharacterUse(characterId) {
+    if (characterId !== 'double_detector') {
+      // スタブキャラ: 確認なしですぐ消費
+      if (confirm(`このキャラ能力 (${characterId}) は [要確認] スタブ実装で効果不明です。消費しますか?`)) {
+        App.sendAction({ type: 'USE_CHARACTER_ABILITY', characterId });
+      }
+      return;
+    }
+    // Double Detector: detector と同じく 2 枚 + 値
+    this._resetUsage();
+    this.usage = {
+      active: true,
+      kind: 'character_dd',
+      equipmentId: null,
+      characterId,
+      label: 'DOUBLE DETECTOR',
+      expectedTiles: 2,
+      sameOwner: true,
+      selectedTiles: [],
+      targetPlayerPeerId: null,
+      declaredValue: null,
+      needsValue: true,
+      needsTargetPlayer: false,
+    };
+    this._renderStands();
+    this._renderActionArea();
+  },
+
+  _resetUsage() {
+    this.usage = {
+      active: false,
+      kind: null,
+      equipmentId: null,
+      characterId: null,
+      label: '',
+      expectedTiles: 0,
+      sameOwner: true,
+      selectedTiles: [],
+      targetPlayerPeerId: null,
+      declaredValue: null,
+      needsValue: true,
+      needsTargetPlayer: false,
+    };
+  },
+
+  _cancelUsage() {
+    this._resetUsage();
+    this._renderStands();
+    this._renderActionArea();
+  },
+
+  _appendUsagePanel(myArea) {
+    const u = this.usage;
+    const view = App.localView;
+    const blueValues = view.blueValuesUsed || [];
+    const declarePanel = u.needsValue
+      ? `
+        <div class="declare-row">
+          <span class="label">DECLARE</span>
+          <select id="usage-declare-select">
+            <option value="">--</option>
+            ${blueValues.map((v) => `<option value="${v}" ${u.declaredValue === v ? 'selected' : ''}>${v}</option>`).join('')}
+          </select>
+        </div>
+      `
+      : '';
+
+    let stepDesc = '';
+    if (u.kind === 'detector') {
+      stepDesc = `<strong>${u.label}</strong>: 1 人のプレイヤーから ${u.expectedTiles} 枚を選び、1 値を宣言 (黄不可)`;
+    } else if (u.kind === 'walkie') {
+      stepDesc = `<strong>WALKIE-TALKIES</strong>: 任意の 2 タイルを選んで交換 (誰のどれでも、未切断のみ)`;
+    } else if (u.kind === 'radar') {
+      stepDesc = `<strong>GENERAL RADAR</strong>: 対象プレイヤーをクリック + 値を宣言 → 所持確認 (Y/N)`;
+    } else if (u.kind === 'character_dd') {
+      stepDesc = `<strong>DOUBLE DETECTOR</strong>: 1 人のプレイヤーから 2 枚を選び、1 値を宣言 (黄不可)。1 ミッション 1 回。`;
+    } else {
+      stepDesc = `<strong>${u.label}</strong>: クリックで使用 (効果なし or 簡略実装)`;
+    }
+
+    const selectionInfo = u.kind !== 'simple' && u.kind !== 'radar'
+      ? `<div style="font-size:11px; color:var(--text-dim);">選択中: ${u.selectedTiles.length} / ${u.expectedTiles} 枚</div>`
+      : (u.kind === 'radar'
+          ? `<div style="font-size:11px; color:var(--text-dim);">対象: ${u.targetPlayerPeerId ? escapeHtml(view.players.find((p) => p.peerId === u.targetPlayerPeerId)?.name || '?') : '未選択 (相手スタンドをクリック)'}</div>`
+          : '');
+
+    // 確定可否
+    let canSubmit = true;
+    if (u.kind === 'detector' || u.kind === 'character_dd') {
+      canSubmit = u.selectedTiles.length === u.expectedTiles && u.declaredValue !== null;
+    } else if (u.kind === 'walkie') {
+      canSubmit = u.selectedTiles.length === 2;
+    } else if (u.kind === 'radar') {
+      canSubmit = !!u.targetPlayerPeerId && u.declaredValue !== null;
+    }
+
+    const panel = document.createElement('div');
+    panel.className = 'action-panel usage-panel';
+    panel.dataset.stepLabel = `EQUIPMENT // ${u.label}`;
+    panel.innerHTML = `
+      <div class="action-step">
+        <div class="step-label">USAGE</div>
+        <div class="step-content">${stepDesc}</div>
+        ${selectionInfo}
+        ${declarePanel}
+      </div>
+      <div class="panel-buttons">
+        <button class="btn confirm" id="btn-usage-confirm" ${canSubmit ? '' : 'disabled'}>USE / 確定</button>
+        <button class="btn cancel" id="btn-usage-cancel">キャンセル</button>
+      </div>
+    `;
+    myArea.appendChild(panel);
+
+    // 値選択
+    const sel = panel.querySelector('#usage-declare-select');
+    if (sel) {
+      sel.addEventListener('change', (e) => {
+        this.usage.declaredValue = e.target.value === '' ? null : Number(e.target.value);
+        this._renderActionArea();
+      });
+    }
+    panel.querySelector('#btn-usage-cancel').addEventListener('click', () => this._cancelUsage());
+    panel.querySelector('#btn-usage-confirm').addEventListener('click', () => this._submitUsage());
+  },
+
+  _submitUsage() {
+    const u = this.usage;
+    if (u.kind === 'detector') {
+      App.sendAction({
+        type: 'USE_EQUIPMENT',
+        equipmentId: u.equipmentId,
+        targetPlayerPeerId: u.selectedTiles[0].ownerPeerId,
+        tileIds: u.selectedTiles.map((s) => s.tileId),
+        declaredValue: u.declaredValue,
+      });
+    } else if (u.kind === 'character_dd') {
+      App.sendAction({
+        type: 'USE_CHARACTER_ABILITY',
+        characterId: u.characterId,
+        targetPlayerPeerId: u.selectedTiles[0].ownerPeerId,
+        tileIds: u.selectedTiles.map((s) => s.tileId),
+        declaredValue: u.declaredValue,
+      });
+    } else if (u.kind === 'walkie') {
+      App.sendAction({
+        type: 'USE_EQUIPMENT',
+        equipmentId: u.equipmentId,
+        swapPair: u.selectedTiles.map((s) => ({ ownerPeerId: s.ownerPeerId, tileId: s.tileId })),
+      });
+    } else if (u.kind === 'radar') {
+      App.sendAction({
+        type: 'USE_EQUIPMENT',
+        equipmentId: u.equipmentId,
+        targetPlayerPeerId: u.targetPlayerPeerId,
+        askedValue: u.declaredValue,
+      });
+    } else {
+      // simple (Grapple, X/Y Ray, スタブ): 確認だけして送信
+      App.sendAction({
+        type: 'USE_EQUIPMENT',
+        equipmentId: u.equipmentId,
+      });
+    }
+    this._resetUsage();
+    // 状態は STATE_UPDATE で更新される
   },
 
   /* ════════════════════════════════════════════════
